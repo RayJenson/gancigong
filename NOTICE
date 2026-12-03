@@ -10,6 +10,9 @@ Copyright 2026 赶词工
 - Naive UI — MIT — https://github.com/tusen-ai/naive-ui
 - Tailwind CSS — MIT — https://github.com/tailwindlabs/tailwindcss
 - PapaParse — MIT — https://github.com/mholt/PapaParse
+- TinyMCE — GPL-2.0-or-later — https://github.com/tinymce/tinymce
+- tinymce-i18n — MIT / TinyMCE 官方社区中文语言包 — https://github.com/mklkj/tinymce-i18n
+- CodeMirror 6 — MIT — https://codemirror.net
 - ECDICT / cdict_query — MIT — https://github.com/skywind3000/ECDICT
 
 离线词库数据由 ECDICT 派生数据构建，遵循 MIT 许可。

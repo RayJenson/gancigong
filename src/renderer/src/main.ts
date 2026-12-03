@@ -4,6 +4,9 @@ import App from './App.vue'
 import router from './router'
 import { applyCachedTheme } from './lib/theme'
 import './assets/main.css'
+import './assets/word-skin.css'
+import './assets/vscode-skin.css'
+import './assets/cmd-skin.css'
 
 applyCachedTheme()
 

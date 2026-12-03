@@ -1,4 +1,6 @@
 export type ReviewMode = 'gentle' | 'fullscreen'
+/** 复习窗口伪装皮肤；Word 放大成 A4 文档窗口，VS Code / CMD 放大成对应窗口 */
+export type ReviewSkin = 'default' | 'word' | 'vscode' | 'cmd'
 /** auto = 新词默写、复习过的选义；spell = 固定默写；choice = 固定看词选义 */
 export type PracticeMode = 'auto' | 'spell' | 'choice'
 export type LockLevel = 'app' | 'kiosk'
@@ -379,6 +381,8 @@ export interface GanciApi {
   reviewFinish(roundId: number): Promise<boolean>
   reviewDelay(roundId: number, reason: string): Promise<DelayResult>
   reviewAbort(roundId: number): Promise<boolean>
+  /** 切换复习窗口尺寸：Word 皮肤放大成文档窗口，default 恢复温和弹窗 */
+  reviewSkin(skin: ReviewSkin): Promise<boolean>
 
   /** 进入学习页时暂停复习提醒 */
   learnPause(): Promise<boolean>

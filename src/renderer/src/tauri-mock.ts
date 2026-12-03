@@ -345,6 +345,7 @@ const api: GanciApi = {
   reviewFinish: async () => true,
   reviewDelay: async () => ({ ok: true, left: 2, minutes: 10 }),
   reviewAbort: async () => true,
+  reviewSkin: async () => true,
 
   learnPause: async () => true,
   learnResume: async () => true,

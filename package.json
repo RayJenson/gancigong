@@ -1,6 +1,6 @@
 {
   "name": "gancigong",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "赶词工 —— 主动触发型单词复习工具，软件来找你，不是你去找软件",
   "main": "out/main/index.js",
   "author": "赶词工",
@@ -21,8 +21,14 @@
     "dist": "npm run typecheck && electron-vite build && electron-builder --win nsis"
   },
   "dependencies": {
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/theme-one-dark": "^6.1.3",
     "@tauri-apps/api": "^2.12.5",
-    "papaparse": "^5.7.0"
+    "@tinymce/tinymce-vue": "^6.3.0",
+    "codemirror": "^6.0.2",
+    "papaparse": "^5.7.0",
+    "tinymce": "^8.11.1",
+    "tinymce-i18n": "^26.11.2"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.4",

@@ -1,14 +1,25 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { NButton } from 'naive-ui'
-import type { CardData, Rating, RoundPlan } from '@shared/types'
+import type { CardData, Rating, ReviewSkin, RoundPlan } from '@shared/types'
 import { playError, playKey } from '@renderer/lib/typing-sound'
+import { useSkin } from '@renderer/lib/skin'
+import SkinPicker from '@renderer/components/SkinPicker.vue'
+import WordSkinShell from '@renderer/components/WordSkinShell.vue'
+import VsCodeSkinShell from '@renderer/components/VsCodeSkinShell.vue'
+import CmdSkinShell from '@renderer/components/CmdSkinShell.vue'
 
 const route = useRoute()
 const roundId = Number(route.query.round ?? 0)
 const mode = String(route.query.mode ?? 'gentle') as 'gentle' | 'fullscreen'
 const lock = String(route.query.lock ?? 'app') as 'app' | 'kiosk'
+const { skin } = useSkin()
+const wordSkin = computed(() => skin.value === 'word')
+const vscodeSkin = computed(() => skin.value === 'vscode')
+const cmdSkin = computed(() => skin.value === 'cmd')
+const customSkin = computed(() => wordSkin.value || vscodeSkin.value || cmdSkin.value)
+const moreOpen = ref(false)
 
 const plan = ref<RoundPlan | null>(null)
 const index = ref(0)
@@ -108,6 +119,7 @@ async function load(): Promise<void> {
     }
     plan.value = result
     resetQuiz()
+    moreOpen.value = false
     speakPrompt()
   } catch (err) {
     denied.value = err instanceof Error ? err.message : '本轮加载失败'
@@ -120,6 +132,37 @@ function reveal(): void {
   const current = card.value
   speak(current.term)
   if (current.example) window.setTimeout(() => speak(current.example), 900)
+}
+
+/** Word 皮肤下「更多」：先翻出释义，再点就展开例句 */
+function revealOrMore(): void {
+  if (!card.value) return
+  if (!revealed.value) {
+    reveal()
+    return
+  }
+  moreOpen.value = !moreOpen.value
+}
+
+function wordSpeak(): void {
+  if (card.value) speak(card.value.term, true)
+}
+
+function phoneticText(value: string): string {
+  const p = value.trim()
+  if (!p || p.startsWith('/') || p.startsWith('[')) return p
+  return `/${p}/`
+}
+
+/** Word 皮肤要把 420×300 的温和弹窗换成文档尺寸 */
+function applyReviewSkin(): void {
+  const next: ReviewSkin =
+    skin.value === 'word' ? 'word' : skin.value === 'vscode' ? 'vscode' : skin.value === 'cmd' ? 'cmd' : 'default'
+  try {
+    void window.ganci.reviewSkin(next).catch(() => undefined)
+  } catch {
+    /* 浏览器预览没有窗口接口 */
+  }
 }
 
 /** 结算页留在渲染层展示，关闭由主进程在 reviewFinish 之后统一执行 */
@@ -159,6 +202,7 @@ async function rate(rating: Rating): Promise<void> {
   index.value += 1
   revealed.value = false
   resetQuiz()
+  moreOpen.value = false
   speakPrompt()
 }
 
@@ -267,12 +311,48 @@ function optionClass(i: number): string[] {
 }
 
 function onKey(event: KeyboardEvent): void {
+  const target = event.target as HTMLElement | null
+  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
   if (finished.value) {
     if (event.code === 'Enter' || event.code === 'Escape') void finish()
     return
   }
   const current = card.value
   if (!current) return
+
+  if (customSkin.value && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    if (event.code === 'Space' || event.code === 'Enter') {
+      event.preventDefault()
+      revealOrMore()
+      return
+    }
+    if (event.key.toLowerCase() === 'm') {
+      event.preventDefault()
+      revealOrMore()
+      return
+    }
+    if (event.key.toLowerCase() === 'p') {
+      event.preventDefault()
+      wordSpeak()
+      return
+    }
+    if (event.code === 'Digit1' || event.code === 'Numpad1') {
+      event.preventDefault()
+      void rate(1)
+      return
+    }
+    if (event.code === 'Digit2' || event.code === 'Numpad2') {
+      event.preventDefault()
+      void rate(0)
+      return
+    }
+    if (event.code === 'Digit9' || event.code === 'Numpad9') {
+      event.preventDefault()
+      void rate(1)
+      return
+    }
+    return
+  }
 
   if (current.mode === 'spell') {
     if (answered.value) {
@@ -327,6 +407,8 @@ function onKey(event: KeyboardEvent): void {
   }
 }
 
+watch([skin, fullscreen], applyReviewSkin, { immediate: true })
+
 onMounted(() => {
   void load()
   window.addEventListener('keydown', onKey)
@@ -351,7 +433,59 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="!plan && !denied" class="flex h-full items-center justify-center bg-surface text-muted">准备中…</div>
+  <component
+    :is="wordSkin ? WordSkinShell : vscodeSkin ? VsCodeSkinShell : CmdSkinShell"
+    v-if="customSkin"
+    :progress="index + 1"
+    :total="total"
+    :word-count="577"
+    :controls="fullscreen ? 'none' : 'close'"
+    @close="delay('close_button')"
+  >
+    <template #learning>
+      <div v-if="!plan && !denied" class="doc-muted">正在整理今天的复习词单…</div>
+      <div v-else-if="denied" class="doc-muted">{{ denied }}</div>
+      <template v-else-if="finished && summary">
+        <div class="doc-line">本轮复习结束。</div>
+        <div class="doc-meaning">
+          认识 {{ summary.known }} / {{ total }} · 不认识 {{ summary.forgotten }} · 用时 {{ summary.seconds }} 秒
+        </div>
+        <div class="doc-muted">未标完的词下次仍会出现，不会丢。窗口将在 {{ Math.max(countdown, 0) }} 秒后自动关闭。</div>
+        <button class="doc-link" type="button" @click="finish">立即关闭</button>
+      </template>
+      <template v-else-if="card">
+        <div class="doc-word-line">
+          <span class="doc-word">{{ card.term }}</span>
+          <span v-if="card.phonetic" class="doc-phonetic">{{ phoneticText(card.phonetic) }}</span>
+          <button class="doc-speak" type="button" @click="speak(card.term, true)">发音</button>
+        </div>
+        <div class="doc-rating-line">
+          评分：<span class="doc-rating">&nbsp;</span>
+          1 = 认识 / 2 = 不认识 / 9 = 太简单 / M = 更多 / P = 发音
+        </div>
+        <div v-if="revealed" class="doc-reveal">
+          <div class="doc-meaning">{{ card.meaning || '这条还没有释义，去词库补上' }}</div>
+          <div v-if="card.forms.length" class="doc-forms">
+            变形：{{ card.forms.map((f) => `${f.form}（${f.label}）`).join('、') }}
+          </div>
+          <div v-if="moreOpen && card.example" class="doc-example">{{ card.example }}</div>
+        </div>
+        <div v-else class="doc-muted">按 M 或点「更多」查看释义；也可以直接按 1 / 2 自评。</div>
+        <div v-if="denied" class="doc-wrong">{{ denied }}</div>
+      </template>
+    </template>
+
+    <template #actions>
+      <button class="doc-status-btn is-primary" type="button" :disabled="!card || finished" @click="rate(1)">认识</button>
+      <button class="doc-status-btn is-danger" type="button" :disabled="!card || finished" @click="rate(0)">不认识</button>
+      <button class="doc-status-btn" type="button" :disabled="!card || finished" @click="rate(1)">太简单</button>
+      <button class="doc-status-btn" type="button" :disabled="!card || finished" @click="revealOrMore">更多</button>
+      <button class="doc-status-btn" type="button" :disabled="!card" @click="wordSpeak">发音</button>
+    </template>
+  </component>
+
+  <template v-else>
+    <div v-if="!plan && !denied" class="flex h-full items-center justify-center bg-surface text-muted">准备中…</div>
 
   <div
     v-else-if="finished && summary"
@@ -381,15 +515,18 @@ onBeforeUnmount(() => {
         {{ fullscreen ? `强制复习中 · 第 ${index + 1} / ${total} 词` : `第 ${index + 1} / ${total} 词` }}
         <span v-if="lock === 'kiosk'" class="ml-3 opacity-70">Ctrl+Alt+Esc 可紧急退出</span>
       </span>
-      <button
-        v-if="!fullscreen"
-        class="cursor-pointer border-0 bg-transparent text-[16px] leading-none opacity-45 hover:opacity-100"
-        title="关闭（记一次延后）"
-        @click="delay('close_button')"
-      >
-        ×
-      </button>
-      <span v-else>{{ lock === 'kiosk' ? 'Kiosk 级锁定' : '应用级锁定' }}</span>
+      <div class="flex items-center gap-1.5">
+        <SkinPicker compact />
+        <button
+          v-if="!fullscreen"
+          class="cursor-pointer border-0 bg-transparent text-[16px] leading-none opacity-45 hover:opacity-100"
+          title="关闭（记一次延后）"
+          @click="delay('close_button')"
+        >
+          ×
+        </button>
+        <span v-else>{{ lock === 'kiosk' ? 'Kiosk 级锁定' : '应用级锁定' }}</span>
+      </div>
     </div>
 
     <div class="h-[3px] w-full" :class="fullscreen ? 'bg-white/10' : 'bg-line'">
@@ -538,6 +675,7 @@ onBeforeUnmount(() => {
       </template>
     </div>
   </div>
+  </template>
 </template>
 
 <style scoped>

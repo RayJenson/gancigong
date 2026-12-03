@@ -195,6 +195,7 @@ pub fn run() {
             ipc::review_finish,
             ipc::review_delay,
             ipc::review_abort,
+            ipc::review_skin,
             ipc::kiosk_status,
             floatball::float_menu_toggle,
             floatball::float_menu_close,

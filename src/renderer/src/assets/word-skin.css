@@ -1,0 +1,830 @@
+/* 皮肤选择菜单（Teleport 到 body，所以不能写在组件 scoped 里） */
+.gap-skin-menu {
+  position: fixed;
+  z-index: 9999;
+  max-height: calc(100vh - 12px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #e2e2e2;
+  border-radius: 9px;
+  background: #fff;
+  padding: 7px;
+  color: #202020;
+  font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  box-shadow: 0 14px 38px rgb(0 0 0 / 0.18);
+}
+
+.gap-skin-head {
+  padding: 5px 8px 8px;
+  border-bottom: 1px solid #efefef;
+  margin-bottom: 4px;
+}
+
+.gap-skin-title {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.gap-skin-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: #8c8c8c;
+}
+
+.gap-skin-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 7px 8px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.gap-skin-item:hover:not(:disabled) {
+  background: #f4f4f4;
+}
+
+.gap-skin-item.is-active {
+  background: #eef3fb;
+}
+
+.gap-skin-item:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+
+.gap-skin-thumb {
+  position: relative;
+  display: flex;
+  height: 27px;
+  width: 38px;
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  overflow: hidden;
+  border: 1px solid #dcdcdc;
+  border-radius: 3px;
+  padding: 4px 5px;
+  background: #fff;
+}
+
+.gap-skin-thumb-dot {
+  height: 3px;
+  width: 14px;
+  border-radius: 2px;
+  background: #b9b9b9;
+}
+
+.gap-skin-thumb-line {
+  height: 2px;
+  width: 100%;
+  border-radius: 2px;
+  background: #d4d4d4;
+}
+
+.gap-skin-thumb-line.short {
+  width: 68%;
+}
+
+.gap-skin-thumb.is-default {
+  background: #fffdf8;
+  border-color: #e4dfd3;
+}
+.gap-skin-thumb.is-default .gap-skin-thumb-dot {
+  background: #1d5b43;
+}
+
+.gap-skin-thumb.is-word {
+  background: #fff;
+  border-color: #cfd8e6;
+  padding-top: 8px;
+}
+.gap-skin-thumb.is-word::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: #2b579a;
+}
+.gap-skin-thumb.is-word .gap-skin-thumb-dot {
+  background: #2b579a;
+}
+
+.gap-skin-thumb.is-vscode {
+  border-color: #2d2d2d;
+  background: #1e1e1e;
+}
+.gap-skin-thumb.is-vscode .gap-skin-thumb-dot {
+  background: #569cd6;
+}
+.gap-skin-thumb.is-vscode .gap-skin-thumb-line {
+  background: #4b4b4b;
+}
+.gap-skin-thumb.is-vscode .gap-skin-thumb-line.short {
+  background: #ce9178;
+}
+
+.gap-skin-thumb.is-cmd {
+  border-color: #1e1e1e;
+  background: #0c0c0c;
+}
+.gap-skin-thumb.is-cmd .gap-skin-thumb-dot {
+  background: #3ddc84;
+}
+.gap-skin-thumb.is-cmd .gap-skin-thumb-line {
+  background: #2a4a36;
+}
+.gap-skin-thumb.is-cmd .gap-skin-thumb-line.short {
+  background: #3ddc84;
+}
+
+.gap-skin-meta {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.gap-skin-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.gap-skin-name em {
+  border-radius: 3px;
+  background: #f1f1f1;
+  padding: 1px 4px;
+  color: #999;
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 400;
+}
+
+.gap-skin-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  color: #8c8c8c;
+}
+
+.gap-skin-check {
+  flex: none;
+  color: #2b579a;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.gap-skin-foot {
+  margin-top: 5px;
+  border-top: 1px solid #efefef;
+  padding: 7px 8px 2px;
+  font-size: 10px;
+  line-height: 1.5;
+  color: #9a9a9a;
+}
+
+/* ------------------------------------------------------------------ */
+/* Word 文档皮肤                                                        */
+/* ------------------------------------------------------------------ */
+
+.word-skin {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: #ececec;
+  color: #1f1f1f;
+  font-family: 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;
+  font-size: 12px;
+  color-scheme: light;
+}
+
+.word-skin * {
+  box-sizing: border-box;
+}
+
+.word-skin button {
+  font-family: inherit;
+}
+
+/* 标题栏 */
+.word-skin .wps-titlebar {
+  display: flex;
+  height: 39px;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #e0e0e0;
+  background: #f4f4f4;
+}
+
+.word-skin .wps-titlebar-left {
+  display: flex;
+  min-width: 0;
+  height: 100%;
+  align-items: center;
+  gap: 8px;
+}
+
+.word-skin .wps-doc-tab {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  gap: 7px;
+  border-right: 1px solid #e0e0e0;
+  background: #fff;
+  padding: 0 13px;
+}
+
+.word-skin .wps-doc-icon {
+  display: grid;
+  height: 17px;
+  width: 17px;
+  flex: none;
+  place-items: center;
+  border-radius: 2px;
+  background: #2b579a;
+  color: #fff;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.word-skin .wps-doc-name {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #333;
+  font-size: 12px;
+  cursor: text;
+}
+
+.word-skin .wps-doc-name:hover {
+  text-decoration: underline dotted #b0b0b0;
+  text-underline-offset: 3px;
+}
+
+.word-skin .wps-doc-name-input {
+  height: 20px;
+  min-width: 150px;
+  max-width: 320px;
+  border: 1px solid #2b579a;
+  border-radius: 2px;
+  background: #fff;
+  padding: 0 4px;
+  color: #333;
+  font-family: inherit;
+  font-size: 12px;
+  outline: none;
+  user-select: text;
+}
+
+.word-skin .wps-doc-tab-close {
+  color: #999;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.word-skin .wps-title-tag {
+  border-radius: 2px;
+  background: #ebebeb;
+  padding: 2px 6px;
+  color: #777;
+  font-size: 10px;
+}
+
+.word-skin .wps-titlebar-right {
+  display: flex;
+  height: 100%;
+  flex: none;
+  align-items: center;
+}
+
+.word-skin .wps-save-state {
+  margin-right: 12px;
+  color: #8a8a8a;
+  font-size: 11px;
+}
+
+.word-skin .wps-share {
+  margin-right: 12px;
+  border-radius: 2px;
+  background: #2b579a;
+  padding: 4px 13px;
+  color: #fff;
+  font-size: 11.5px;
+}
+
+.word-skin .wps-window-controls {
+  display: flex;
+  height: 100%;
+}
+
+.word-skin .wps-window-controls button {
+  display: grid;
+  width: 43px;
+  height: 100%;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: #666;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.word-skin .wps-window-controls button:hover {
+  background: #e6e6e6;
+}
+
+.word-skin .wps-window-controls button.is-close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
+.word-skin .wps-skin-slot {
+  display: flex;
+  align-items: center;
+  margin-right: 10px;
+}
+
+/* 文档画布：A4 白纸固定高度，内容在纸内滚动，学习区固定在纸底部 */
+.word-skin .wps-canvas {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: auto;
+  background: #e9e9e9;
+  padding: 0;
+}
+
+.word-skin .wps-page-stage {
+  position: relative;
+}
+
+.word-skin .doc-learning-overlay {
+  position: absolute;
+  left: 50%;
+  bottom: calc(18px + 15mm);
+  z-index: 6;
+  width: 210mm;
+  height: 70mm;
+  transform: translateX(-50%);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 0 15mm;
+}
+
+.word-skin .doc-learning-overlay:focus {
+  outline: none;
+}
+
+.word-skin .doc-editor-loading {
+  padding: 24px 80px;
+  color: #9a9a9a;
+  font-family: 'SimSun', 'Songti SC', 'STSong', serif;
+  font-size: 13.5px;
+}
+
+.word-skin .word-doc-editor {
+  width: 100%;
+}
+
+/* TinyMCE 工具栏全宽；正文是一张固定 A4 纸 */
+.word-skin .word-doc-editor .tox-tinymce {
+  width: 100% !important;
+  height: auto !important;
+  overflow: visible !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.word-skin .word-doc-editor .tox-editor-container {
+  overflow: visible !important;
+}
+
+.word-skin .wps-canvas .tox .tox-editor-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  border-bottom: 1px solid #e2e2e2;
+  background: #fafafa;
+}
+
+.word-skin .wps-canvas .tox .tox-menubar,
+.word-skin .wps-canvas .tox .tox-toolbar-overlord,
+.word-skin .wps-canvas .tox .tox-toolbar,
+.word-skin .wps-canvas .tox .tox-toolbar__overflow,
+.word-skin .wps-canvas .tox .tox-toolbar__primary {
+  background: #fafafa;
+}
+
+.word-skin .wps-canvas .tox .tox-promotion {
+  display: none;
+}
+
+.word-skin .wps-canvas .tox .tox-edit-area {
+  width: 100% !important;
+  height: 297mm;
+  margin: 18px auto;
+  background: #e9e9e9;
+  box-shadow: none;
+}
+
+.word-skin .wps-canvas .tox .tox-edit-area::before {
+  border: 0 !important;
+}
+
+.word-skin .wps-canvas .tox .tox-sidebar-wrap {
+  background: #e9e9e9;
+}
+
+.word-skin .wps-canvas .tox .tox-statusbar {
+  display: none;
+}
+
+.word-skin .doc-hint {
+  margin: 0;
+  padding: 0;
+  color: #8c8c8c;
+  font-family: 'SimSun', 'Songti SC', 'STSong', serif;
+  font-size: 13.5px;
+  line-height: 1.9;
+}
+
+.word-skin .doc-learning {
+  padding: 0;
+}
+
+.word-skin .doc-learning:focus {
+  outline: none;
+}
+
+/* 文档里的学习区 */
+.word-skin .doc-learn {
+  margin-top: 2px;
+  font-family: 'SimSun', 'Songti SC', 'STSong', serif;
+  color: #262626;
+}
+
+.word-skin .doc-line {
+  margin: 6px 0;
+  font-size: 15px;
+  line-height: 1.9;
+}
+
+.word-skin .doc-muted {
+  margin: 3px 0;
+  color: #8c8c8c;
+  font-size: 13.5px;
+  line-height: 1.85;
+}
+
+.word-skin .doc-wrong {
+  margin: 5px 0;
+  color: #b23a3a;
+  font-size: 13.5px;
+  line-height: 1.8;
+}
+
+.word-skin .doc-word-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 8px 0 2px;
+}
+
+.word-skin .doc-word {
+  color: #111;
+  font-family: Georgia, 'Times New Roman', 'Times', serif;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.word-skin .doc-phonetic {
+  color: #8a8a8a;
+  font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-size: 12.5px;
+}
+
+.word-skin .doc-speak {
+  border: 0;
+  background: transparent;
+  padding: 0 3px;
+  color: #2b579a;
+  font-family: 'Microsoft YaHei', sans-serif;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.word-skin .doc-rating-line {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 8px;
+  color: #8c8c8c;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.word-skin .doc-rating {
+  display: inline-block;
+  min-width: 30px;
+  border-bottom: 1px solid #c4c4c4;
+  color: #333;
+  text-align: center;
+}
+
+.word-skin .doc-meaning {
+  margin: 5px 0;
+  color: #262626;
+  font-size: 15px;
+  line-height: 1.9;
+}
+
+.word-skin .doc-forms {
+  margin: 4px 0;
+  color: #7a7a7a;
+  font-size: 12.5px;
+  line-height: 1.8;
+}
+
+.word-skin .doc-example {
+  margin: 5px 0;
+  color: #666;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 13.5px;
+  font-style: italic;
+  line-height: 1.8;
+}
+
+.word-skin .doc-link {
+  border: 0;
+  background: transparent;
+  padding: 0 2px;
+  color: #2b579a;
+  font-family: 'Microsoft YaHei', sans-serif;
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.word-skin .doc-link + .doc-link {
+  margin-left: 14px;
+}
+
+.word-skin .doc-slots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 2px;
+  margin: 8px 0 6px;
+}
+
+.word-skin .doc-slot {
+  display: inline-flex;
+  min-width: 17px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1.5px solid #bdbdbd;
+  color: #c9c9c9;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 23px;
+  line-height: 1;
+}
+
+.word-skin .doc-slot.is-typed {
+  border-bottom-color: #2b579a;
+  color: #2b579a;
+}
+
+.word-skin .doc-slot.is-current {
+  border-bottom-color: #2b579a;
+  color: #333;
+}
+
+.word-skin .doc-slot.is-wrong {
+  border-bottom-color: #b23a3a;
+  color: #b23a3a;
+  animation: word-slot-shake 360ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.word-skin .doc-slot.is-space {
+  min-width: 9px;
+  border-bottom: 0;
+  color: #999;
+}
+
+@keyframes word-slot-shake {
+  10%,
+  90% {
+    transform: translateX(-1px);
+  }
+  20%,
+  80% {
+    transform: translateX(2px);
+  }
+  30%,
+  50%,
+  70% {
+    transform: translateX(-3px);
+  }
+  40%,
+  60% {
+    transform: translateX(3px);
+  }
+}
+
+.word-skin .doc-options {
+  margin: 8px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.word-skin .doc-option {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  padding: 4px 8px;
+  color: #333;
+  font-family: 'SimSun', 'Songti SC', 'STSong', serif;
+  font-size: 14.5px;
+  line-height: 1.8;
+  text-align: left;
+  cursor: pointer;
+}
+
+.word-skin .doc-option:hover:not(:disabled) {
+  background: #f2f6fc;
+}
+
+.word-skin .doc-option:disabled {
+  cursor: default;
+}
+
+.word-skin .doc-option.is-correct {
+  border-color: #b7d7bd;
+  background: #edf6ee;
+  color: #1e6b3a;
+}
+
+.word-skin .doc-option.is-wrong {
+  border-color: #e4b6b3;
+  background: #fbedec;
+  color: #a83232;
+}
+
+.word-skin .doc-opt-key {
+  min-width: 16px;
+  color: #9a9a9a;
+  font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-size: 12px;
+}
+
+.word-skin .doc-notes {
+  margin-top: 12px;
+  border-left: 3px solid #d8e1f0;
+  background: #f7f9fc;
+  padding: 7px 12px;
+  color: #5c5c5c;
+  font-family: 'SimSun', 'Songti SC', 'STSong', serif;
+  font-size: 13px;
+  line-height: 1.85;
+}
+
+.word-skin .doc-notes-title {
+  margin-bottom: 2px;
+  color: #2b579a;
+  font-family: 'Microsoft YaHei', sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* 状态栏 */
+.word-skin .wps-statusbar {
+  display: flex;
+  height: 29px;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid #dcdcdc;
+  background: #f5f5f5;
+  padding: 0 10px;
+  color: #6c6c6c;
+  font-size: 10.5px;
+}
+
+.word-skin .wps-status-left {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 11px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.word-skin .wps-status-left span {
+  flex: none;
+}
+
+.word-skin .wps-status-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+}
+
+.word-skin .doc-status-btn {
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  padding: 4px 9px;
+  color: #3c3c3c;
+  font-family: 'Microsoft YaHei', sans-serif;
+  font-size: 11.5px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.word-skin .doc-status-btn:hover:not(:disabled) {
+  background: #e6e6e6;
+}
+
+.word-skin .doc-status-btn:disabled {
+  color: #b6b6b6;
+  cursor: default;
+}
+
+.word-skin .doc-status-btn.is-primary {
+  color: #2b579a;
+  font-weight: 600;
+}
+
+.word-skin .doc-status-btn.is-danger {
+  color: #b23a3a;
+}
+
+.word-skin .wps-status-sep {
+  width: 1px;
+  height: 13px;
+  margin: 0 6px;
+  background: #d6d6d6;
+}
+
+.word-skin .wps-zoom {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: #6c6c6c;
+}
+
+.word-skin .wps-zoom button {
+  display: grid;
+  width: 17px;
+  height: 17px;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: #6c6c6c;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.word-skin .wps-zoom button:hover {
+  background: #e4e4e4;
+}
+
+/* 窗口较窄时的兜底：A4 纸保持原大小，画布横向滚动 */
+@media (max-width: 720px) {
+  .word-skin .wps-status-left span:nth-child(n + 6) {
+    display: none;
+  }
+}

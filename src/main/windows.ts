@@ -2,7 +2,7 @@ import { BrowserWindow, screen } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { ActiveRound } from './rounds'
-import type { LockLevel, ReviewMode } from '@shared/types'
+import type { LockLevel, ReviewMode, ReviewSkin } from '@shared/types'
 
 export interface ReviewWindowHandlers {
   /** 用户尝试关闭窗口时回调；返回 false 表示不允许关闭（额度用尽） */
@@ -131,6 +131,28 @@ function wireWindow(win: BrowserWindow, roundId: number): void {
 
 export function currentSessionRound(): number | null {
   return session?.roundId ?? null
+}
+
+/** 伪装皮肤把温和弹窗放大成对应窗口，切回默认时恢复 420×300 */
+export function applyReviewSkin(skin: ReviewSkin): void {
+  const s = session
+  if (!s || s.mode !== 'gentle') return
+  for (const win of s.windows) {
+    if (win.isDestroyed()) continue
+    if (skin === 'word' || skin === 'vscode' || skin === 'cmd') {
+      const wa = screen.getPrimaryDisplay().workArea
+      const targetWidth = skin === 'vscode' ? 1200 : skin === 'cmd' ? 900 : 1000
+      const targetHeight = skin === 'vscode' ? 780 : skin === 'cmd' ? 560 : 720
+      const width = Math.min(targetWidth, Math.max(720, wa.width - 120))
+      const height = Math.min(targetHeight, Math.max(520, wa.height - 120))
+      win.setSize(width, height)
+      win.center()
+    } else {
+      const pos = topRight()
+      win.setSize(GENTLE.width, GENTLE.height)
+      win.setPosition(pos.x, pos.y)
+    }
+  }
 }
 
 export function openReviewWindows(round: ActiveRound, handlers: ReviewWindowHandlers, lockAllDisplays: boolean): void {

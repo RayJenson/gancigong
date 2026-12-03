@@ -41,6 +41,7 @@ export const Invoke = {
   ReviewFinish: 'review:finish',
   ReviewDelay: 'review:delay',
   ReviewAbort: 'review:abort',
+  ReviewSkin: 'review:skin',
   ReviewCardDone: 'review:card-done',
 
   LearnPause: 'learn:pause',

@@ -5,6 +5,7 @@ import { get, logEvent } from './db'
 import { dictionaryStatus, lookup } from './dictionary'
 import { exportCsv, importCsvFile } from './importer'
 import { kioskPid, isKioskEngaged } from './kiosk'
+import { applyReviewSkin } from './windows'
 import {
   abortFromRenderer,
   completeRound,
@@ -213,6 +214,10 @@ export function registerIpc(getMainWindow: () => BrowserWindow | null): void {
   handle(Invoke.ReviewDelay, (roundId, reason) => requestDelay(Number(roundId), String(reason ?? 'button')))
   handle(Invoke.ReviewAbort, (roundId) => {
     abortFromRenderer(Number(roundId))
+    return true
+  })
+  handle(Invoke.ReviewSkin, (skin) => {
+    applyReviewSkin(String(skin) === 'word' ? 'word' : 'default')
     return true
   })
 

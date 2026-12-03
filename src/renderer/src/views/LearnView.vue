@@ -4,7 +4,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { NButton, NIcon, useDialog, useMessage, type DialogReactive } from 'naive-ui'
 import { VolumeHighOutline } from '@vicons/ionicons5'
 import { useAppStore } from '@renderer/stores/app'
+import { useSkin } from '@renderer/lib/skin'
 import { playError, playKey } from '@renderer/lib/typing-sound'
+import SkinPicker from '@renderer/components/SkinPicker.vue'
+import WordSkinShell from '@renderer/components/WordSkinShell.vue'
+import VsCodeSkinShell from '@renderer/components/VsCodeSkinShell.vue'
+import CmdSkinShell from '@renderer/components/CmdSkinShell.vue'
+import WordLearnPanel from '@renderer/components/WordLearnPanel.vue'
 import type { CardData, Rating, WrongWord } from '@shared/types'
 
 type Stage = 'loading' | 'typing' | 'choice' | 'flip' | 'done' | 'empty'
@@ -21,6 +27,11 @@ const route = useRoute()
 const router = useRouter()
 const dialog = useDialog()
 const message = useMessage()
+const { skin } = useSkin()
+const wordSkin = computed(() => skin.value === 'word')
+const vscodeSkin = computed(() => skin.value === 'vscode')
+const cmdSkin = computed(() => skin.value === 'cmd')
+const customSkin = computed(() => wordSkin.value || vscodeSkin.value || cmdSkin.value)
 
 /** new = 学新词；wrong = 复习错词本 */
 const scope = ref<'new' | 'wrong'>(route.query.scope === 'wrong' ? 'wrong' : 'new')
@@ -35,6 +46,8 @@ const wrongToday = ref<WrongWord[]>([])
 const summary = ref<{ rated: number; known: number; wrong: WrongWord[] } | null>(null)
 const finishing = ref(false)
 const loadingRound = ref(false)
+/** Word 皮肤下底部「更多」展开的助记区 */
+const notesOpen = ref(false)
 
 // 子轮一：打字
 const typed = ref<string[]>([])
@@ -186,6 +199,7 @@ function resetFlipState(): void {
 function enterTyping(index: number): void {
   stage.value = 'typing'
   pos.value = index
+  notesOpen.value = false
   resetTypingState()
   speak(cards.value[index]?.term ?? '')
   void saveProgress()
@@ -198,6 +212,7 @@ function enterChoice(index: number): void {
   }
   stage.value = 'choice'
   pos.value = index
+  notesOpen.value = false
   resetChoiceState()
   // 没有足够干扰项的单词没法出选择题，直接算通过
   if ((cards.value[index]?.options.length ?? 0) < 2) enterChoice(index + 1)
@@ -210,6 +225,7 @@ function enterChoice(index: number): void {
 function enterFlip(index: number): void {
   stage.value = 'flip'
   pos.value = index
+  notesOpen.value = false
   resetFlipState()
   speak(cards.value[index]?.term ?? '')
   void saveProgress()
@@ -249,6 +265,8 @@ function finishTypingWord(): void {
 }
 
 function onKey(event: KeyboardEvent): void {
+  const target = event.target as HTMLElement | null
+  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
   if (event.key === 'Escape' && !event.isComposing) {
     event.preventDefault()
     if (dialogOpen) {
@@ -260,6 +278,49 @@ function onKey(event: KeyboardEvent): void {
       requestExit()
     }
     return
+  }
+  if (customSkin.value && !event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing) {
+    if (stage.value === 'choice' && !choiceLocked.value) {
+      const n = Number.parseInt(event.key, 10)
+      const option = currentCard.value?.options[n - 1]
+      if (option) {
+        event.preventDefault()
+        pickOption(option)
+        return
+      }
+    }
+    if (stage.value === 'flip') {
+      if (!flipped.value && (event.code === 'Digit1' || event.code === 'Numpad1')) {
+        event.preventDefault()
+        chooseFlip('known')
+        return
+      }
+      if (!flipped.value && (event.code === 'Digit2' || event.code === 'Numpad2')) {
+        event.preventDefault()
+        chooseFlip('forgot')
+        return
+      }
+      if (!flipped.value && (event.code === 'Digit9' || event.code === 'Numpad9')) {
+        event.preventDefault()
+        chooseFlip('known')
+        return
+      }
+      if (event.key.toLowerCase() === 'm') {
+        event.preventDefault()
+        toggleNotes()
+        return
+      }
+      if (event.key.toLowerCase() === 'p') {
+        event.preventDefault()
+        wordSpeak()
+        return
+      }
+      if (flipped.value && (event.code === 'Enter' || event.code === 'Space')) {
+        event.preventDefault()
+        nextFlip()
+        return
+      }
+    }
   }
   if (stage.value !== 'typing' || typingLocked.value) return
   if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
@@ -351,12 +412,31 @@ function chooseFlip(label: FlipLabel): void {
 function nextFlip(): void {
   if (pos.value + 1 < cards.value.length) {
     pos.value += 1
+    notesOpen.value = false
     resetFlipState()
     speak(currentCard.value?.term ?? '')
     void saveProgress()
   } else {
     void finishRound()
   }
+}
+
+function toggleNotes(): void {
+  if (!currentCard.value || stage.value === 'typing') return
+  notesOpen.value = !notesOpen.value
+}
+
+function wordRate(label: FlipLabel): void {
+  if (stage.value !== 'flip' || flipped.value) return
+  chooseFlip(label)
+}
+
+function wordEasy(): void {
+  wordRate('known')
+}
+
+function wordSpeak(): void {
+  speak(currentCard.value?.term ?? '', true)
 }
 
 async function finishRound(): Promise<void> {
@@ -479,6 +559,7 @@ async function loadRound(allowResume = false): Promise<void> {
   wrongToday.value = []
   ratings.value = {}
   labels.value = {}
+  notesOpen.value = false
   resetTypingState()
   resetChoiceState()
   resetFlipState()
@@ -590,7 +671,76 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
+  <component
+    :is="wordSkin ? WordSkinShell : vscodeSkin ? VsCodeSkinShell : CmdSkinShell"
+    v-if="customSkin"
+    :progress="Math.min(pos + 1, cards.length || 1)"
+    :total="cards.length"
+    :word-count="577"
+    controls="full"
+  >
+    <template #learning>
+      <WordLearnPanel
+        :stage="stage"
+        :card="currentCard"
+        :slots="typingSlots"
+        :typed="typed"
+        :typing-wrong="typingWrong"
+        :selected="selected"
+        :correct-pick="correctPick"
+        :choice-wrong="choiceWrong"
+        :choice-locked="choiceLocked"
+        :choice-revealed="revealed"
+        :flipped="flipped"
+        :flip-label="flipLabel"
+        :notes-open="notesOpen"
+        :pos="pos"
+        :total="cards.length"
+        :scope="scope"
+        :summary-counts="summaryCounts"
+        :summary-wrong="summary ? summary.wrong : wrongToday"
+        :daily-quota-reached="dailyQuotaReached"
+        @speak="(term) => speak(term, true)"
+        @pick="pickOption"
+        @next="nextFlip"
+        @refresh="loadRound(false)"
+        @exit="(to) => requestExit(to)"
+      />
+    </template>
+
+    <template #actions>
+      <template v-if="stage === 'flip' && !flipped">
+        <button class="doc-status-btn is-primary" type="button" @click="wordRate('known')">认识</button>
+        <button class="doc-status-btn is-danger" type="button" @click="wordRate('forgot')">不认识</button>
+        <button class="doc-status-btn" type="button" @click="wordEasy">太简单</button>
+        <button class="doc-status-btn" type="button" @click="toggleNotes">更多</button>
+        <button class="doc-status-btn" type="button" @click="wordSpeak">发音</button>
+      </template>
+      <template v-else-if="stage === 'flip' && flipped">
+        <button class="doc-status-btn is-primary" type="button" @click="nextFlip">
+          {{ pos + 1 >= cards.length ? '完成本轮' : '下一个' }}
+        </button>
+        <button class="doc-status-btn" type="button" @click="toggleNotes">更多</button>
+        <button class="doc-status-btn" type="button" @click="wordSpeak">发音</button>
+      </template>
+      <template v-else>
+        <button class="doc-status-btn" type="button" disabled>认识</button>
+        <button class="doc-status-btn" type="button" disabled>不认识</button>
+        <button class="doc-status-btn" type="button" disabled>太简单</button>
+        <button
+          class="doc-status-btn"
+          type="button"
+          :disabled="!currentCard || stage === 'typing'"
+          @click="toggleNotes"
+        >
+          更多
+        </button>
+        <button class="doc-status-btn" type="button" :disabled="!currentCard" @click="wordSpeak">发音</button>
+      </template>
+    </template>
+  </component>
+
+  <div v-else class="flex h-full flex-col">
     <header class="shrink-0 border-b border-line bg-surface">
       <div class="mx-auto flex w-full max-w-[1080px] items-center gap-4 px-8 py-3.5">
         <button
@@ -604,6 +754,7 @@ onBeforeUnmount(() => {
         <span class="text-[12px] text-muted">{{ roundHint }}</span>
 
         <div class="ml-auto flex items-center gap-3 text-[12px]">
+          <SkinPicker />
           <button
             class="cursor-pointer rounded-full border-0 bg-canvas px-3 py-1 text-muted hover:text-brand"
             title="查看错词本"

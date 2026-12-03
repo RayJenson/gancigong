@@ -10,7 +10,7 @@ use crate::words;
 use rusqlite::OptionalExtension;
 use serde_json::Value;
 use std::path::Path;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -651,6 +651,58 @@ pub fn review_delay(app: AppHandle, round_id: i64, reason: String) -> Result<Del
 #[tauri::command(rename_all = "camelCase")]
 pub fn review_abort(app: AppHandle, round_id: i64) -> Result<bool, String> {
     flow::abort_from_renderer(&app, round_id);
+    Ok(true)
+}
+
+/// 温和复习弹窗切到伪装皮肤时放大成对应窗口，切回默认时恢复 420×300
+#[tauri::command]
+pub fn review_skin(app: AppHandle, skin: String) -> Result<bool, String> {
+    let labels = {
+        let state = app.state::<AppState>();
+        let s = lock(&state.session);
+        s.as_ref().map(|s| s.labels.clone()).unwrap_or_default()
+    };
+    for label in labels {
+        if !label.starts_with("review-") {
+            continue;
+        }
+        let Some(win) = app.get_webview_window(&label) else {
+            continue;
+        };
+        if win.is_fullscreen().unwrap_or(false) {
+            continue;
+        }
+        let _ = win.set_resizable(true);
+        if skin == "word" || skin == "vscode" || skin == "cmd" {
+            let (mut width, mut height): (f64, f64) = match skin.as_str() {
+                "vscode" => (1200.0, 780.0),
+                "cmd" => (900.0, 560.0),
+                _ => (1000.0, 720.0),
+            };
+            let monitor = app.primary_monitor().ok().flatten();
+            if let Some(m) = monitor {
+                let scale = if m.scale_factor() > 0.0 { m.scale_factor() } else { 1.0 };
+                width = width.min(m.size().width as f64 / scale - 60.0).max(520.0);
+                height = height.min(m.size().height as f64 / scale - 90.0).max(400.0);
+            }
+            let _ = win.set_size(LogicalSize::new(width, height));
+            let _ = win.center();
+        } else {
+            let _ = win.set_size(LogicalSize::new(420.0, 300.0));
+            if let Ok(Some(monitor)) = app.primary_monitor() {
+                let scale = if monitor.scale_factor() > 0.0 {
+                    monitor.scale_factor()
+                } else {
+                    1.0
+                };
+                let x = monitor.position().x as f64 / scale;
+                let y = monitor.position().y as f64 / scale;
+                let width = monitor.size().width as f64 / scale;
+                let _ = win.set_position(LogicalPosition::new(x + width - 420.0 - 24.0, y + 24.0));
+            }
+        }
+        let _ = win.set_resizable(false);
+    }
     Ok(true)
 }
 

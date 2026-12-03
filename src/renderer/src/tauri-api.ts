@@ -18,6 +18,7 @@ import type {
   ListInfo,
   LookupHit,
   Rating,
+  ReviewSkin,
   RoundPlan,
   Settings,
   SettingsBundle,
@@ -84,6 +85,7 @@ const api: GanciApi = {
   reviewFinish: (roundId: number) => invoke<boolean>('review_finish', { roundId }),
   reviewDelay: (roundId: number, reason: string) => invoke<DelayResult>('review_delay', { roundId, reason }),
   reviewAbort: (roundId: number) => invoke<boolean>('review_abort', { roundId }),
+  reviewSkin: (skin: ReviewSkin) => invoke<boolean>('review_skin', { skin }),
 
   learnPause: () => invoke<boolean>('learn_pause'),
   learnResume: () => invoke<boolean>('learn_resume'),

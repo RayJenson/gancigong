@@ -14,14 +14,22 @@ import {
   TimeOutline,
 } from '@vicons/ionicons5'
 import { useAppStore } from '@renderer/stores/app'
+import { useSkin } from '@renderer/lib/skin'
 import { formatCountdown, toHHMM } from '@shared/time'
 import TitleBar from './TitleBar.vue'
 
 const store = useAppStore()
 const route = useRoute()
 const router = useRouter()
+const { skin } = useSkin()
 const bare = computed(() => route.meta.bare === true)
 const immersive = computed(() => route.meta.immersive === true)
+/** 背单词页切到伪装皮肤时，用皮肤自己的标题栏替代应用标题栏 */
+const customSkin = computed(
+  () =>
+    (skin.value === 'word' || skin.value === 'vscode' || skin.value === 'cmd') &&
+    route.name === 'learn'
+)
 const now = ref(Date.now())
 
 const RAIL_COLLAPSED_KEY = 'ganci.rail-collapsed'
@@ -92,7 +100,7 @@ const nextReason = computed(() => REASON_LABEL[store.dashboard?.nextFireReason ?
   <router-view v-if="bare" />
 
   <div v-else class="app-frame">
-    <TitleBar />
+    <TitleBar v-if="!customSkin" />
     <div class="app-body">
     <aside v-if="!immersive" class="rail" :class="{ 'is-collapsed': collapsed }">
       <div v-show="!collapsed" class="rail-label">工作台</div>
