@@ -285,6 +285,8 @@ Tauri 官方打包会从 GitHub 下载 NSIS 工具链；网络受限时该步骤
 src-tauri/target/release/bundle/nsis/赶词工_0.3.0_x64-setup.exe
 ```
 
+仓库 `releases/` 目录也保留同一份安装包，便于直接从仓库下载。
+
 如果设置了 `CARGO_TARGET_DIR`，则在对应目录的 `release/bundle/nsis/` 下。安装包未签名，首次双击运行时 Windows 可能弹出 SmartScreen 提示。
 
 ### 开发期验收脚本
