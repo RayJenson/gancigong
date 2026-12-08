@@ -33,10 +33,27 @@
 ## 截图
 
 <p align="center">
+  <img src="docs/screenshots/home-redesign.png" width="880" alt="主页">
+  <br>
+  <sub>主页：今日新词、复习倒计时、错词本、工具入口与最近轮次一屏看完</sub>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/review-choice.png" width="880" alt="看词选义复习界面">
   <br>
   <sub>强制全屏复习：看英文选释义，作答后短暂停留展示判定，再自动进入下一词</sub>
 </p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/search-cn.png" alt="全局搜索，中文也能搜"></td>
+    <td width="50%"><img src="docs/screenshots/word-detail.png" alt="单词详情"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>全局搜索：英文、中文都能查到同一个词</sub></td>
+    <td align="center"><sub>单词详情：音标、词形变化、学习状态与所属词书</sub></td>
+  </tr>
+</table>
 
 <table>
   <tr>
@@ -62,6 +79,8 @@
 | 间隔排程 | 艾宾浩斯分钟级阶梯：5 分 → 30 分 → 12 小时 → 1/2/4/7/15/30/60 天，7 天视为已掌握 |
 | 延后配额 | 默认每天 3 次、每次 10 分钟；跨天自动重置，用完只剩「开始复习」 |
 | 本地词库 | 多词表、单元分组、增删改查、搜索、例句与标签、到期时间与遗忘次数 |
+| 词书视角 | 每本词书一个独立详情页：掌握进度、剩余新词、背词顺序（跟随全局 / 录入 / 字母 / 随机）、每日新词量与「还剩 N 天学完」预估 |
+| 单词查询 | 顶部搜索框中英文双向检索离线词典，命中即进详情页：音标、释义、词形变化、学习状态与所属词书，可顺手加入词书 |
 | 错词本 | 汇总每日答错与遗忘的词，可单独发起一轮「错词复习」 |
 | CSV | 导入兼容 UTF-8 / UTF-8 BOM / GBK，导出统一 UTF-8 BOM，双击 Excel 不乱码 |
 | 离线词典 | 内置 18,162 个考试词条，导入时自动补音标、释义与词形变化，零联网 |
@@ -70,7 +89,8 @@
 | 统计 | 近 14 天认识率、最容易忘记的词、词库构成、最近轮次 |
 | 外观 | 亮色 / 暗色 / 跟随系统，六种主题色，可上传自定义背景并调节遮罩强度 |
 | 桌面行为 | 托盘常驻、开机自启（打包态）、单实例、关闭主窗口只隐藏、悬浮球可隐藏 |
-| 音效 | 打字音效与系统 TTS 发音，可分别关闭 |
+| 更新检查 | 设置页「检查更新」直读 GitHub Releases 的最新版本号，只提示不下载不静默安装；网络受限时可单独给检查请求配 HTTP 代理 |
+| 音效 | 打字音效与英语发音：优先 Edge 神经语音（12 种美音 / 英音 / 澳音），网络不可达时自动退到有道发音；可分别关闭，支持单独给语音配 HTTP 代理 |
 | 逃生机制 | 全局 `Ctrl + Alt + Esc`，任何锁定状态下都能中断本轮并恢复桌面 |
 
 ## 核心循环
@@ -189,8 +209,6 @@ npm run dict:build
 
 选择 `rusqlite`（bundled）而不是引入外部 SQLite DLL：数据库引擎直接编进 exe，安装后不依赖任何额外运行库；同步 API 对千级词条完全够用，WAL 也保证了弹窗调度与界面查询互不阻塞。WebView2 由 Windows 系统提供，因此安装包只有几 MB。
 
-> 仓库里仍保留早期 Electron 实现的入口（`src/main`、`src/preload`、`electron-builder.yml`）作为历史参考；当前开发与发布以 `src-tauri` 为准。
-
 ## 项目结构
 
 ```
@@ -202,16 +220,14 @@ npm run dict:build
 │  └─ tauri.conf.json    # 窗口、资源、NSIS 打包配置
 ├─ src/
 │  ├─ renderer/          # Vue 3：复习台 / 背单词 / 词库 / 错词本 / 统计 / 设置 / 复习卡片 / 悬浮球
-│  ├─ shared/            # 前端共用类型
-│  ├─ main/ preload/     # 早期 Electron 实现（历史保留）
+│  └─ shared/            # 前后端共用的类型与时间工具
 ├─ resources/
 │  ├─ dictionary/        # 构建产物 words.json + meta.json
 │  ├─ kiosk-lock.ps1     # Kiosk 级低级键盘钩子
 │  └─ tray.png
 ├─ scripts/              # 词典构建、安装包构建、CDP 验收探针
 ├─ samples/              # 示例 CSV
-├─ docs/                 # PRD、UI 规范、截图
-└─ build/                # 早期 Electron 图标
+└─ docs/                 # PRD、UI 规范、截图
 ```
 
 ### 架构
@@ -261,7 +277,7 @@ npm run dict:build
 - 系统 WebView2 运行时（Windows 11 自带；Windows 10 可能需要安装）
 - 首次安装依赖：`npm install`
 
-依赖里仍包含早期 Electron 版本所需的包，`.npmrc` 使用 npmmirror 镜像加速下载；Tauri 开发本身不依赖 Electron。
+`.npmrc` 使用 npmmirror 镜像加速依赖下载。
 
 Rust 依赖可通过 `~/.cargo/config.toml` 配置国内镜像（如 rsproxy），不影响项目代码。
 
@@ -269,20 +285,26 @@ Rust 依赖可通过 `~/.cargo/config.toml` 配置国内镜像（如 rsproxy）�
 
 ```bash
 npm install            # 安装依赖
-npx tauri dev          # 启动 Tauri 开发模式（自动拉起前端 Vite 服务）
-npm run typecheck      # 前端 + 早期 Electron 主进程类型检查
+npm run app            # 编译正式包并启动；源码没变就直接开（日常用这个）
+npm run dev            # 开发模式：tauri dev + 热更新，改代码不用重启
+npx tauri dev          # 同上，直接调 CLI 的写法
+npm run typecheck      # 前端类型检查（vue-tsc）
 cargo check --manifest-path src-tauri/Cargo.toml   # Rust 后端检查
 npm run dict:build     # 重新生成离线词典（可选）
 npx tauri build        # 编译 release 并打包 NSIS 安装包
 npm run build:installer # 备用出包：用 npm 镜像的 NSIS 生成安装包
 ```
 
+`npm run app` 之后想再打开、不重新编译：`npm run app:open`。桌面上的 `赶词工（启动）.cmd` 就是这个脚本（源码比 exe 新才会编译），`赶词工 · 开发模式.cmd` 走 `npm run dev`。
+
 Tauri 官方打包会从 GitHub 下载 NSIS 工具链；网络受限时该步骤会失败。此时可先完成 release 编译，再执行 `npm run build:installer`，脚本会从 npmmirror 获取 NSIS 3.03，按同样的目录结构、快捷方式、卸载项和 WebView2 检测生成安装包。
+
+> **别把前端预览当成应用**：`npm run dev:tauri` 只启动 Vite。用浏览器打开 `http://localhost:5273` 时，`window.ganci` 走的是 `src/renderer/src/tauri-mock.ts` 里的内存假数据——增删改都只在页面内存里，刷新即复原，也不会碰数据库（侧栏底部会显示「预览模式 · 改动不保存」）。要连真实 Rust 后端，用 `npx tauri dev` 或装出来的 exe。
 
 安装包输出位置：
 
 ```
-src-tauri/target/release/bundle/nsis/赶词工_0.3.0_x64-setup.exe
+src-tauri/target/release/bundle/nsis/赶词工_0.4.0_x64-setup.exe
 ```
 
 仓库 `releases/` 目录也保留同一份安装包，便于直接从仓库下载。
@@ -304,7 +326,10 @@ node scripts/cdp-eval.mjs "(await window.ganci.settingsAll()).dictionary"
 ## 数据与隐私
 
 - 所有数据只写入本机 SQLite，没有账号、云同步、埋点或联网查词。
-- 运行时不发起任何出站请求；词典、发音（系统 TTS）、统计全部本地完成。
+- 唯一出站请求是发音：优先微软 Edge 在线语音，连不上时退到有道词典发音，只发送当前单词文本；
+  音频缓存在本机 `tts/` 目录，两个引擎都不可用时自动退回系统自带语音。
+- 若网络无法直连微软语音域名，可在设置里填一个 HTTP 代理让发音走代理（不影响其他功能）。
+- 词典、统计全部本地完成。
 - 卸载时默认保留 `%APPDATA%\赶词工\gancigong.db`，重装后可以接着用；需要彻底清除时手动删除该目录。
 
 ## 已知边界
@@ -315,6 +340,28 @@ node scripts/cdp-eval.mjs "(await window.ganci.settingsAll()).dictionary"
 - **强制全屏不是防作弊系统。** 应用级锁定仍允许 Alt+Tab 离开，只是会把这轮记为中断；Kiosk 级也只拦截常见组合键。
 - **词典覆盖有限。** 内置的是考试高频词表，生僻词或专业词可能查不到，会标记为「待补充释义」。
 - **安装包未签名。** 首次运行时 SmartScreen 可能提示，属于正常现象。
+
+## 更新日志
+
+### 0.4.0
+
+- **主页重构**：今日新词、复习倒计时、错词本、工具入口、最近轮次一屏结束，倒计时与世界对齐到同一份调度状态
+- **单词查询**：顶部搜索框中英文双向查离线词典，新增单词详情页（音标、释义、词形变化、学习状态、所属词书），可一键加入词书
+- **词书视角**：每本词书独立详情页，支持单本背词顺序（跟随全局 / 录入 / 字母 / 随机）、每日新词量与学完日期预估
+- **TTS 发音**：优先 Edge 神经语音（12 种美音 / 英音 / 澳音），不可达时退到有道发音、再退系统语音；音频缓存在本机，可单独走 HTTP 代理
+- **练习巩固扩展**：翻卡、看词选义、看中文选词、全拼默写、听词辨义 5 种练法
+- **更新检查**：设置页可查 GitHub Releases 最新版本号，只提示、不静默安装
+- **品牌图标**：启用「书本 + 秒表」新图标，并改用原生 DIB 多尺寸 ICO（16~256 共 9 档），修掉任务栏 / 托盘被强制缩放导致的模糊
+
+### 0.3.0
+
+- 新增 Word 文档 / VS Code / CMD 终端三套伪装皮肤，背单词与复习弹窗共用
+- 伪装皮肤内可用 1 / 2 / 9 / M / P 完成认识、不认识、太简单、更多与发音
+
+### 0.2.0
+
+- 新增「练习巩固」页：自由练习，不写排程、不计入复习进度
+- 完善取词范围与轮次间隔，修复作答耗时把下一轮挤到刚关窗之后的问题
 
 ## 许可
 
@@ -328,11 +375,13 @@ node scripts/cdp-eval.mjs "(await window.ganci.settingsAll()).dictionary"
 - 修改过的文件要显著标注「已修改」
 - 通过网络提供修改后的程序时，同样需要提供源码
 
-第三方资源（各自遵循原始许可证，归属信息见 [NOTICE](NOTICE)）：
+第三方资源（各自遵循原始许可证，完整清单与归属见 [NOTICE](NOTICE)）：
 
+- [Tauri](https://github.com/tauri-apps/tauri) 及官方插件（MIT / Apache-2.0）——桌面运行时
+- [rusqlite](https://github.com/rusqlite/rusqlite) / SQLite（MIT / Public Domain）——本地存储
+- [Vue](https://github.com/vuejs/core)、[Pinia](https://github.com/vuejs/pinia)、[Vue Router](https://github.com/vuejs/router)、[Naive UI](https://github.com/tusen-ai/naive-ui)、[Tailwind CSS](https://github.com/tailwindlabs/tailwindcss)、[PapaParse](https://github.com/mholt/PapaParse)（均为 MIT）——界面与 CSV
+- [TinyMCE](https://github.com/tinymce/tinymce)（GPL-2.0-or-later）、[CodeMirror 6](https://codemirror.net)（MIT）——伪装皮肤里的编辑器
 - [ECDICT](https://github.com/skywind3000/ECDICT) / `cdict_query`（MIT）——离线词典数据源
-- [Tauri](https://github.com/tauri-apps/tauri)、[Vue](https://github.com/vuejs/core)、[Naive UI](https://github.com/tusen-ai/naive-ui)、[Tailwind CSS](https://github.com/tailwindlabs/tailwindcss)、[PapaParse](https://github.com/mholt/PapaParse)（均为 MIT / Apache-2.0）
-- [rusqlite](https://github.com/rusqlite/rusqlite) / SQLite（MIT / Public Domain）
 
 ---
 
