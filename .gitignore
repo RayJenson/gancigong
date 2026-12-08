@@ -27,7 +27,5 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 
-# 宣传片工程的重型素材：字体、音效、取景截图都能重新生成，不进仓库
-promo/public/fonts/
-promo/public/sfx/
-promo/public/shots/
+# 宣传片工程（Remotion）整套排除：字体、音效、取景图都能重新生成，不进仓库
+promo/
