@@ -1,7 +1,7 @@
 use rusqlite::{Connection, OptionalExtension};
 use std::path::{Path, PathBuf};
 
-pub const SCHEMA_VERSION: i64 = 8;
+pub const SCHEMA_VERSION: i64 = 9;
 
 const SCHEMA: &str = r#"
 create table if not exists meta (
@@ -12,7 +12,9 @@ create table if not exists lists (
   id integer primary key autoincrement,
   name text not null unique,
   remark text not null default '',
-  created_at integer not null
+  created_at integer not null,
+  -- 这本词书专属的背词顺序：null = 跟随全局设置
+  learn_order text
 );
 create table if not exists units (
   id integer primary key autoincrement,
@@ -109,7 +111,7 @@ create table if not exists events (
 create index if not exists idx_events_at on events (at);
 "#;
 
-/// 与 Electron 版共用数据目录：%APPDATA%\赶词工\gancigong.db
+/// 沿用旧版的数据目录：%APPDATA%\赶词工\gancigong.db，老用户升级后词库与记录不丢
 pub fn data_dir() -> PathBuf {
     dirs::config_dir()
         .unwrap_or_else(|| PathBuf::from("."))
@@ -197,6 +199,14 @@ pub fn init(dir: &Path) -> Result<Connection, String> {
                     Some(serde_json::json!({ "from": version, "to": 8 })),
                 );
             }
+            if version < 9 {
+                migrate_to_v9(&conn)?;
+                log_event(
+                    &conn,
+                    "schema_migrated",
+                    Some(serde_json::json!({ "from": version, "to": 9 })),
+                );
+            }
             conn.execute(
                 "update meta set value = ?1 where key = 'schema_version'",
                 [SCHEMA_VERSION.to_string()],
@@ -222,6 +232,15 @@ fn has_column(conn: &Connection, table: &str, column: &str) -> Result<bool, Stri
         }
     }
     Ok(false)
+}
+
+/// v9 给每本词书加上自己的背词顺序，空值表示跟随全局设置
+fn migrate_to_v9(conn: &Connection) -> Result<(), String> {
+    if !has_column(conn, "lists", "learn_order")? {
+        conn.execute_batch("alter table lists add column learn_order text")
+            .map_err(|e| format!("升级词书背词顺序失败：{e}"))?;
+    }
+    Ok(())
 }
 
 /// v5 把复习间隔从天细化到分钟，老数据的按天间隔乘以 1440 回填

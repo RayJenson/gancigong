@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, ref, watch } from 'vue'
+import { computed, h, onMounted, ref, watch } from 'vue'
 import {
   NButton,
   NIcon,
@@ -12,40 +12,215 @@ import {
   NSwitch,
   useDialog,
   useMessage,
+  type SelectGroupOption,
+  type SelectOption,
 } from 'naive-ui'
 import {
   AddOutline,
   BookOutline,
   CalendarOutline,
+  CheckmarkCircleOutline,
+  CloudDownloadOutline,
   CloudOfflineOutline,
   ColorPaletteOutline,
+  CubeOutline,
   DesktopOutline,
   FolderOpenOutline,
   HardwareChipOutline,
   HourglassOutline,
   ImageOutline,
   InformationCircleOutline,
-  LayersOutline,
+  LinkOutline,
   LockClosedOutline,
+  LogoGithub,
   MoonOutline,
   NotificationsOutline,
+  OpenOutline,
+  RefreshOutline,
+  RocketOutline,
   ShieldCheckmarkOutline,
+  SettingsOutline,
+  SparklesOutline,
   SpeedometerOutline,
   SunnyOutline,
   TimeOutline,
   TrashOutline,
+  VolumeHighOutline,
   WarningOutline,
 } from '@vicons/ionicons5'
 import { ACCENTS } from '@renderer/lib/accents'
+import { resetTtsFallbackNotice, speakWord } from '@renderer/lib/tts'
 import { useAppStore } from '@renderer/stores/app'
 import { parseHHMM } from '@shared/time'
-import type { LockLevel, PracticeMode, ReviewMode, Settings, ThemeMode, TimeWindow } from '@shared/types'
+import type {
+  LearnOrder,
+  LockLevel,
+  PracticeMode,
+  ReviewMode,
+  Settings,
+  ThemeMode,
+  TimeWindow,
+  TtsEngine,
+  TtsVoice,
+  UpdateInfo,
+} from '@shared/types'
 
 const store = useAppStore()
 const message = useMessage()
 const dialog = useDialog()
 
 const settings = computed(() => store.settings)
+
+/**
+ * 左侧选项卡只有四层：常规 / 外观 / 复习 / 关于。
+ * 同一类里的具体设置靠页内卡片分组，不再往左栏横向铺开。
+ */
+type TabKey = 'general' | 'appearance' | 'review' | 'about'
+
+interface TabDef {
+  key: TabKey
+  label: string
+  icon: typeof TimeOutline
+  /** 左栏第二行的小字，概括这一页里有什么 */
+  hint: string
+}
+
+const TABS: TabDef[] = [
+  { key: 'general', label: '常规设置', icon: SettingsOutline, hint: '启动 · 提醒 · 数据' },
+  { key: 'appearance', label: '外观设置', icon: ColorPaletteOutline, hint: '主题 · 主题色 · 背景' },
+  { key: 'review', label: '复习设置', icon: TimeOutline, hint: '节奏 · 形态 · 延后' },
+  { key: 'about', label: '关于赶词工', icon: InformationCircleOutline, hint: '版本 · 更新 · 项目信息' },
+]
+
+const active = ref<TabKey>('general')
+const navRef = ref<HTMLElement | null>(null)
+
+/** 方向键在选项卡之间挪，别逼用户去点鼠标 */
+function onTabKeydown(event: KeyboardEvent): void {
+  const handled = ['ArrowDown', 'ArrowUp', 'Home', 'End']
+  if (!handled.includes(event.key)) return
+  const tabs = Array.from(
+    navRef.value?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? []
+  )
+  if (!tabs.length) return
+  const current = tabs.findIndex((t) => t.id === `tab-${active.value}`)
+  const last = tabs.length - 1
+  let next = current
+  if (event.key === 'ArrowDown') next = current >= last ? 0 : current + 1
+  else if (event.key === 'ArrowUp') next = current <= 0 ? last : current - 1
+  else if (event.key === 'Home') next = 0
+  else next = last
+  if (next === current) return
+  event.preventDefault()
+  const target = tabs[next]
+  target.focus()
+  active.value = target.id.replace('tab-', '') as TabKey
+}
+/**
+ * 代理输入框的占位文案：写成常量绑定，静态属性里的 `//` 会让 vue-tsc 模板解析崩掉。
+ * 后端在 tts_proxy 为空时已经会自动读系统代理（注册表 ProxyServer），所以这里是「留空即可」而不是「必须填」。
+ */
+const proxyPlaceholder = '留空即跟随系统代理'
+
+/** 发音人列表由后端给（Edge TTS 音色白名单），按「口音 · 性别」分组 */
+const voices = ref<TtsVoice[]>([])
+const previewing = ref(false)
+
+/** 三个引擎的取舍各不相同，文案里直接说清代价 */
+const engineOptions: { label: string; value: TtsEngine; desc: string }[] = [
+  {
+    label: 'Edge TTS',
+    value: 'edge',
+    desc: '音色最全（12 种），音质最好。会自动跟随系统代理（Clash / v2ray 打开「系统代理」即可）。',
+  },
+  {
+    label: '有道发音',
+    value: 'youdao',
+    desc: '只有美音 / 英音两种，胜在国内直连稳定，网络受限时的替补。',
+  },
+  {
+    label: '系统自带',
+    value: 'system',
+    desc: '用操作系统里的语音包，完全不联网。音质取决于系统装了什么语音。',
+  },
+]
+
+/** 有道只有美音 / 英音两种，音色选择退化成口音选择 */
+const youdaoOptions = [
+  { label: '美音（US）', value: 'en-US-AriaNeural' },
+  { label: '英音（UK）', value: 'en-GB-SoniaNeural' },
+]
+
+const engineDesc = computed(
+  () => engineOptions.find((o) => o.value === settings.value.ttsEngine)?.desc ?? ''
+)
+
+/** 有道只认口音，Edge 给完整音色表，系统语音不需要选 */
+const voiceOptions = computed<Array<SelectGroupOption | SelectOption>>(() => {
+  // 有道只有美音 / 英音，平铺两项就够，不必分组
+  if (settings.value.ttsEngine === 'youdao') {
+    return youdaoOptions.map((o) => ({ label: o.label, value: o.value }))
+  }
+  type Group = {
+    type: 'group'
+    key: string
+    label: string
+    children: { label: string; value: string }[]
+  }
+  const groups = new Map<string, Group>()
+  for (const v of voices.value) {
+    const key = `${v.accent} · ${v.gender}`
+    let group = groups.get(key)
+    if (!group) {
+      group = { type: 'group', key, label: key, children: [] }
+      groups.set(key, group)
+    }
+    group.children.push({ label: `${v.name} · ${v.desc}`, value: v.id })
+  }
+  return [...groups.values()]
+})
+
+onMounted(async () => {
+  try {
+    voices.value = await window.ganci.ttsVoices()
+  } catch {
+    voices.value = []
+  }
+})
+
+/** 换引擎：顺手把不兼容的音色归一化，并允许下次失败重新提示一次 */
+function setEngine(value: TtsEngine): void {
+  if (value === settings.value.ttsEngine) return
+  const patch: Partial<Settings> = { ttsEngine: value }
+  // 有道只认口音：从英音切过来就保留英音，其余统一回美音
+  if (value === 'youdao' && !/^en-(US|GB)/.test(settings.value.ttsVoice)) {
+    patch.ttsVoice = 'en-US-AriaNeural'
+  }
+  void store.save(patch)
+  // 换了引擎就是新的选择，下次再连不上应该重新提示用户
+  resetTtsFallbackNotice()
+}
+
+/** 试听走同一条合成链路，听到的就是实际播报效果 */
+async function previewVoice(): Promise<void> {
+  previewing.value = true
+  try {
+    const result = await speakWord('vocabulary', {
+      voice: settings.value.ttsVoice,
+      // 设置页自己会展示完整原因，别让全局降级提示再来一条
+      silent: true,
+    })
+    // 系统引擎本来就 ok；只有在线合成失败回落时才值得打扰
+    if (!result.ok && result.error) {
+      const name = engineOptions.find((o) => o.value === settings.value.ttsEngine)?.label ?? '在线语音'
+      message.warning(`${name} 试听失败，已改用系统发音：${result.error}`, { duration: 8000 })
+    }
+  } finally {
+    previewing.value = false
+  }
+}
+
+
 
 /** 时段在本地编辑，失焦/增删时才落库，避免每敲一个字就重排程 */
 const windows = ref<TimeWindow[]>([])
@@ -111,6 +286,27 @@ const practiceOptions: { label: string; value: PracticeMode }[] = [
   { label: '默写：看中文拼英文', value: 'spell' },
   { label: '看词选义：看英文选释义', value: 'choice' },
 ]
+
+const practiceLabel = computed(
+  () => practiceOptions.find((o) => o.value === settings.value.practiceMode)?.label.split('：')[0] ?? '自动'
+)
+
+const learnOrderOptions: { label: string; value: LearnOrder }[] = [
+  { label: '按录入顺序：先导进来的先背', value: 'created' },
+  { label: '按字母顺序：A→Z 背', value: 'term' },
+  { label: '随机：每轮抽一批', value: 'random' },
+]
+
+const learnOrderHint = computed(() => {
+  switch (settings.value.learnOrder) {
+    case 'term':
+      return '新词按字母排序取出。适合整本书想按词典顺序过一遍；同首字母的词会挨在一起。'
+    case 'random':
+      return '每轮从没学过的词里随机抽。适合不想被「A 开头」困住，但进度条跳得比较随意。'
+    default:
+      return '按 CSV / 手动录入的先后取词，最符合「从头背到尾」的直觉。'
+  }
+})
 
 const practiceHint = computed(() => {
   switch (settings.value.practiceMode) {
@@ -189,14 +385,43 @@ async function openDataDir(): Promise<void> {
   }
 }
 
-const scheduleSummary = computed(() => {
-  const first = windows.value[0]
-  return first ? `${first.start} – ${first.end}` : '未设置'
+/** 所有时段加起来的总时长，给「复习时段」卡片做右上角摘要用 */
+const totalWindowLabel = computed(() => {
+  let minutes = 0
+  for (const w of windows.value) {
+    const s = parseHHMM(w.start)
+    const e = parseHHMM(w.end)
+    if (s === null || e === null || e <= s) continue
+    minutes += e - s
+  }
+  if (!minutes) return '0 分钟'
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  if (!h) return `${m} 分钟`
+  return m ? `${h} 小时 ${m} 分` : `${h} 小时`
 })
-const modeSummary = computed(() => {
-  if (settings.value.mode === 'gentle') return '温和弹窗'
-  return settings.value.lockLevel === 'kiosk' ? '全屏 · Kiosk' : '全屏 · 应用级'
+
+const themeLabel = computed(
+  () => themeOptions.find((o) => o.value === settings.value.themeMode)?.label ?? '亮色'
+)
+const accentLabel = computed(
+  () => ACCENTS.find((a) => a.id === settings.value.themeAccent)?.name ?? '远山蓝'
+)
+
+/**
+ * 当前发音人的人话名字：Edge 是「Aria · 美音女声」这种长串，
+ * 侧栏塞不下，页签头部也只留短名，完整信息在下拉框里。
+ */
+const voiceLabel = computed(() => {
+  if (settings.value.ttsEngine === 'system') return '系统语音'
+  const hit = voices.value.find((v) => v.id === settings.value.ttsVoice)
+  if (hit) return hit.name
+  const preset = youdaoOptions.find((o) => o.value === settings.value.ttsVoice)
+  return preset ? preset.label : '未选择'
 })
+
+/** 左栏页签下面那行小字：只概括范围，不重复页内具体数值 */
+const tabHint = (key: TabKey): string => TABS.find((t) => t.key === key)?.hint ?? ''
 const delayQuota = computed(() => store.dashboard?.delayQuota ?? settings.value.delayQuotaPerDay)
 const delayUsed = computed(() => store.dashboard?.delayUsed ?? 0)
 const delayPips = computed(() => Array.from({ length: Math.min(delayQuota.value, 20) }, (_, i) => i < delayUsed.value))
@@ -241,13 +466,82 @@ async function removeBackground(): Promise<void> {
     message.error('移除背景失败')
   }
 }
+
+/* ── 关于页：版本与更新 ─────────────────────────────────────── */
+
+/** GitHub 仓库主页，项目信息里的「查看源码」用它 */
+const REPO_URL = 'https://github.com/RayJenson/gancigong'
+const RELEASES_URL = `${REPO_URL}/releases`
+
+/**
+ * 没检查过更新时的兜底版本号：构建时从 package.json 注入。
+ * 检查过之后一律以 Rust 返回的 CARGO_PKG_VERSION 为准——两边读的是同一个版本字段。
+ */
+const APP_VERSION = __APP_VERSION__
+
+/** 一次检查的结果；null = 这轮还没查过 */
+const updateInfo = ref<UpdateInfo | null>(store.pendingUpdate)
+const checking = ref(false)
+const updateError = ref('')
+
+// 启动时的静默检查可能比用户点进设置页更慢，回来了就补上
+watch(
+  () => store.pendingUpdate,
+  (v) => {
+    if (v && !updateInfo.value) updateInfo.value = v
+  }
+)
+
+/** 上一次检查的时间，优先用本次结果，其次用设置里存的 */
+const lastCheckedLabel = computed(() => {
+  const ts = updateInfo.value?.checkedAt ?? settings.value.updateCheckedAt
+  if (!ts) return '还没检查过'
+  const d = new Date(ts)
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+})
+
+const currentVersion = computed(() => updateInfo.value?.currentVersion ?? APP_VERSION)
+
+/** 四种状态：没查过 / 有新版本 / 已是最新 / 仓库还没发过 Release / 检查失败 */
+const updateState = computed<'idle' | 'newer' | 'latest' | 'none' | 'failed'>(() => {
+  // 失败优先：留着上一轮「已是最新」的结论跟红字错误摆一起，自相矛盾
+  if (updateError.value) return 'failed'
+  const info = updateInfo.value
+  if (!info) return 'idle'
+  if (info.hasUpdate) return 'newer'
+  return info.latestVersion ? 'latest' : 'none'
+})
+
+async function checkUpdate(): Promise<void> {
+  if (checking.value) return
+  checking.value = true
+  updateError.value = ''
+  try {
+    updateInfo.value = await window.ganci.updateCheck()
+    store.pendingUpdate = updateInfo.value
+    // 后端已经写库，这里同步一份内存态，免得切页回来「上次检查」还是旧的
+    store.settings = { ...store.settings, updateCheckedAt: updateInfo.value.checkedAt }
+  } catch (err) {
+    updateError.value = err instanceof Error ? err.message : String(err)
+  } finally {
+    checking.value = false
+  }
+}
+
+async function openReleasePage(url?: string | null): Promise<void> {
+  try {
+    await window.ganci.openExternal(url || RELEASES_URL)
+  } catch (err) {
+    message.error(err instanceof Error ? err.message : '打开浏览器失败')
+  }
+}
 </script>
 
 <template>
   <div class="settings">
     <header class="page-head">
       <div>
-        <div class="eyebrow">偏好设置</div>
         <h1 class="page-title">设置</h1>
         <p class="page-sub">把节奏调成你舒服的样子，剩下的交给赶词工按时敲门</p>
       </div>
@@ -257,50 +551,96 @@ async function removeBackground(): Promise<void> {
       </div>
     </header>
 
-    <section class="summary" aria-label="当前配置概览">
-      <div class="summary-item">
-        <span class="summary-ico"><n-icon :component="TimeOutline" :size="14" /></span>
-        <div class="summary-body">
-          <span class="summary-label">复习时段</span>
-          <span class="summary-value">
-            {{ scheduleSummary }}
-            <em v-if="windows.length > 1" class="summary-extra">+{{ windows.length - 1 }} 段</em>
+    <div class="shell">
+      <nav
+        ref="navRef"
+        class="tabs"
+        role="tablist"
+        aria-orientation="vertical"
+        aria-label="设置分类"
+        @keydown="onTabKeydown"
+      >
+        <button
+          v-for="tab in TABS"
+          :id="`tab-${tab.key}`"
+          :key="tab.key"
+          type="button"
+          role="tab"
+          class="tab"
+          :class="{ 'is-active': active === tab.key }"
+          :aria-selected="active === tab.key"
+          :aria-controls="`panel-${tab.key}`"
+          :tabindex="active === tab.key ? 0 : -1"
+          @click="active = tab.key"
+        >
+          <span class="tab-ico"><n-icon :component="tab.icon" :size="15" /></span>
+          <span class="tab-text">
+            <span class="tab-label">{{ tab.label }}</span>
+            <span class="tab-value">{{ tabHint(tab.key) }}</span>
           </span>
-        </div>
-      </div>
-      <div class="summary-item">
-        <span class="summary-ico"><n-icon :component="SpeedometerOutline" :size="14" /></span>
-        <div class="summary-body">
-          <span class="summary-label">弹窗间隔</span>
-          <span class="summary-value">{{ settings.intervalMinutes }} 分钟</span>
-        </div>
-      </div>
-      <div class="summary-item">
-        <span class="summary-ico"><n-icon :component="BookOutline" :size="14" /></span>
-        <div class="summary-body">
-          <span class="summary-label">每日新词</span>
-          <span class="summary-value">{{ settings.dailyNewWords }} 词</span>
-        </div>
-      </div>
-      <div class="summary-item">
-        <span class="summary-ico"><n-icon :component="LayersOutline" :size="14" /></span>
-        <div class="summary-body">
-          <span class="summary-label">复习形态</span>
-          <span class="summary-value">{{ modeSummary }}</span>
-        </div>
-      </div>
-    </section>
+        </button>
+      </nav>
 
-    <div class="columns">
-      <div class="col-main">
-        <section class="panel">
+      <div class="tab-body">
+        <section
+          v-show="active === 'general'"
+          id="panel-general-startup"
+          class="panel"
+          role="tabpanel"
+          aria-labelledby="tab-general"
+          aria-label="启动与常驻"
+          tabindex="0"
+        >
+          <header class="panel-head">
+            <span class="panel-ico"><n-icon :component="DesktopOutline" :size="16" /></span>
+            <div>
+              <h2 class="panel-title">启动与常驻</h2>
+              <p class="panel-desc">它开机时要不要自己在，平时要不要待在桌面上。</p>
+            </div>
+            <span class="panel-chip">{{ settings.autostart ? '开机自启' : '手动启动' }}</span>
+          </header>
+
+          <div class="switch-row">
+            <div class="switch-text">
+              <div class="switch-title">开机自动启动</div>
+              <div class="switch-desc">随 Windows 登录自动运行，不用每次自己点开</div>
+            </div>
+            <n-switch
+              :value="settings.autostart"
+              size="small"
+              @update:value="(v: boolean) => store.save({ autostart: v })"
+            />
+          </div>
+          <div class="switch-row">
+            <div class="switch-text">
+              <div class="switch-title">桌面悬浮球</div>
+              <div class="switch-desc">常驻桌面，点一下快速复习、背单词或打开页面</div>
+            </div>
+            <n-switch
+              :value="settings.floatBall"
+              size="small"
+              @update:value="(v: boolean) => store.save({ floatBall: v })"
+            />
+          </div>
+        </section>
+
+        <section
+          v-show="active === 'review'"
+          id="panel-review"
+          class="panel"
+          role="tabpanel"
+          aria-labelledby="tab-review"
+          tabindex="0"
+        >
           <header class="panel-head">
             <span class="panel-ico"><n-icon :component="CalendarOutline" :size="16" /></span>
             <div>
               <h2 class="panel-title">复习时段</h2>
               <p class="panel-desc">只在这些时间区间内打扰你，区间外不会弹窗。</p>
             </div>
-            <span class="panel-index">01</span>
+            <span class="panel-chip">
+              {{ windows.length }} 段 · 共 {{ totalWindowLabel }}
+            </span>
           </header>
 
           <div class="window-list">
@@ -398,14 +738,22 @@ async function removeBackground(): Promise<void> {
           </div>
         </section>
 
-        <section class="panel">
+        <section
+          v-show="active === 'review'"
+          id="panel-review-mode"
+          class="panel"
+          role="tabpanel"
+          aria-labelledby="tab-review"
+          aria-label="复习形态"
+          tabindex="0"
+        >
           <header class="panel-head">
             <span class="panel-ico"><n-icon :component="SpeedometerOutline" :size="16" /></span>
             <div>
               <h2 class="panel-title">复习形态</h2>
               <p class="panel-desc">决定到点时它以多强势的方式出现。</p>
             </div>
-            <span class="panel-index">02</span>
+            <span class="panel-chip">{{ practiceLabel }}</span>
           </header>
 
           <div class="choice-grid" role="group" aria-label="复习形态">
@@ -451,6 +799,21 @@ async function removeBackground(): Promise<void> {
             <div class="hint">
               <n-icon :component="InformationCircleOutline" :size="14" class="hint-ico" />
               <span>{{ practiceHint }}</span>
+            </div>
+          </div>
+
+          <div class="sub-block">
+            <div class="sub-title">背词顺序</div>
+            <n-select
+              class="practice-select"
+              size="small"
+              :value="settings.learnOrder"
+              :options="learnOrderOptions"
+              @update:value="(v: LearnOrder) => store.save({ learnOrder: v })"
+            />
+            <div class="hint">
+              <n-icon :component="InformationCircleOutline" :size="14" class="hint-ico" />
+              <span>{{ learnOrderHint }} 只影响新词，复习到期的词仍按到期时间先后排。</span>
             </div>
           </div>
 
@@ -511,14 +874,22 @@ async function removeBackground(): Promise<void> {
           </div>
         </section>
 
-        <section class="panel">
+        <section
+          v-show="active === 'review'"
+          id="panel-review-delay"
+          class="panel"
+          role="tabpanel"
+          aria-labelledby="tab-review"
+          aria-label="延后策略"
+          tabindex="0"
+        >
           <header class="panel-head">
             <span class="panel-ico"><n-icon :component="HourglassOutline" :size="16" /></span>
             <div>
               <h2 class="panel-title">延后策略</h2>
               <p class="panel-desc">给自己留口气，也防止无限摆烂。</p>
             </div>
-            <span class="panel-index">03</span>
+            <span class="panel-chip">今日已用 {{ delayUsed }} 次</span>
           </header>
 
           <div class="delay-meter">
@@ -567,17 +938,22 @@ async function removeBackground(): Promise<void> {
           </div>
           <p class="panel-foot">推迟后的时间点会自动钳进复习时段。</p>
         </section>
-      </div>
 
-      <div class="col-side">
-        <section class="panel">
+        <section
+          v-show="active === 'appearance'"
+          id="panel-appearance"
+          class="panel"
+          role="tabpanel"
+          aria-labelledby="tab-appearance"
+          tabindex="0"
+        >
           <header class="panel-head">
             <span class="panel-ico"><n-icon :component="ColorPaletteOutline" :size="16" /></span>
             <div>
               <h2 class="panel-title">主题皮肤</h2>
               <p class="panel-desc">亮色、暗色或跟随系统，挑一个主题色，也可以铺一张自己的背景。</p>
             </div>
-            <span class="panel-index">04</span>
+            <span class="panel-chip">{{ themeLabel }} · {{ accentLabel }}</span>
           </header>
 
           <div class="theme-grid" role="group" aria-label="主题模式">
@@ -652,44 +1028,53 @@ async function removeBackground(): Promise<void> {
               <span class="skin-upload-sub">PNG / JPG / WebP · 最大 20 MB</span>
             </button>
 
-            <div v-if="store.themeBackgroundUrl" class="scrim-row">
-              <span class="scrim-label">背景显示强度</span>
-              <n-slider
-                class="scrim-slider"
-                :value="settings.themeScrim"
-                :min="0"
-                :max="100"
-                :step="5"
-                :tooltip="false"
-                @update:value="(v: number) => store.setThemeScrim(v)"
-              />
-              <span class="scrim-value">{{ settings.themeScrim }}%</span>
+            <!-- 一直显示：原来套了 v-if，没传过背景图的人根本不知道有这个设置 -->
+            <div class="scrim-box" :class="{ 'is-locked': !store.themeBackgroundUrl }">
+              <div class="scrim-row">
+                <span class="scrim-label">背景显示强度</span>
+                <n-slider
+                  class="scrim-slider"
+                  :value="settings.themeScrim"
+                  :min="0"
+                  :max="100"
+                  :step="5"
+                  :tooltip="false"
+                  :disabled="!store.themeBackgroundUrl"
+                  @update:value="(v: number) => store.setThemeScrim(v)"
+                />
+                <span class="scrim-value">{{ settings.themeScrim }}%</span>
+              </div>
+              <div class="scrim-scale">
+                <span>壁纸更淡</span>
+                <span>壁纸更清楚</span>
+              </div>
+              <p v-if="!store.themeBackgroundUrl" class="scrim-hint">
+                <n-icon :component="InformationCircleOutline" :size="13" />
+                先上传一张背景图片，这一项才能拖动
+              </p>
             </div>
           </div>
-          <p class="panel-foot">壁纸会透在卡片后面，强度越高文字越清晰。</p>
+          <p class="panel-foot">强度越高壁纸越清楚，卡片同时更透；文字吃力就往左收一点。</p>
         </section>
 
-        <section class="panel">
+        <section
+          v-show="active === 'general'"
+          id="panel-general-tts"
+          class="panel"
+          role="tabpanel"
+          aria-labelledby="tab-general"
+          aria-label="提醒与发音"
+          tabindex="0"
+        >
           <header class="panel-head">
             <span class="panel-ico"><n-icon :component="NotificationsOutline" :size="16" /></span>
             <div>
-              <h2 class="panel-title">提醒与快捷键</h2>
-              <p class="panel-desc">常驻桌面、开机与发音习惯。</p>
+              <h2 class="panel-title">提醒与发音</h2>
+              <p class="panel-desc">自动播报、发音引擎与紧急逃生键。</p>
             </div>
-            <span class="panel-index">05</span>
+            <span class="panel-chip">{{ settings.ttsEnabled ? voiceLabel : '发音已关闭' }}</span>
           </header>
 
-          <div class="switch-row">
-            <div class="switch-text">
-              <div class="switch-title">开机自动启动</div>
-              <div class="switch-desc">打包安装后生效，开发版仅记录开关</div>
-            </div>
-            <n-switch
-              :value="settings.autostart"
-              size="small"
-              @update:value="(v: boolean) => store.save({ autostart: v })"
-            />
-          </div>
           <div class="switch-row">
             <div class="switch-text">
               <div class="switch-title">自动播报发音</div>
@@ -701,18 +1086,75 @@ async function removeBackground(): Promise<void> {
               @update:value="(v: boolean) => store.save({ ttsEnabled: v })"
             />
           </div>
-          <div class="switch-row">
-            <div class="switch-text">
-              <div class="switch-title">桌面悬浮球</div>
-              <div class="switch-desc">常驻桌面，点一下快速复习、背单词或打开页面</div>
+
+          <div class="sub-block">
+            <div class="sub-title">发音引擎</div>
+            <div class="engine-grid" role="group" aria-label="发音引擎">
+              <button
+                v-for="opt in engineOptions"
+                :key="opt.value"
+                type="button"
+                class="engine-card"
+                :class="{ 'is-active': settings.ttsEngine === opt.value }"
+                :aria-pressed="settings.ttsEngine === opt.value"
+                @click="setEngine(opt.value)"
+              >
+                <span class="engine-name">
+                  {{ opt.label }}
+                  <span class="engine-mark" aria-hidden="true" />
+                </span>
+              </button>
             </div>
-            <n-switch
-              :value="settings.floatBall"
-              size="small"
-              @update:value="(v: boolean) => store.save({ floatBall: v })"
-            />
+            <div class="hint">
+              <n-icon :component="InformationCircleOutline" :size="14" class="hint-ico" />
+              <span>{{ engineDesc }}</span>
+            </div>
+            <div v-if="settings.ttsEngine === 'edge'" class="hint">
+              <n-icon :component="WarningOutline" :size="14" class="hint-ico" />
+              <span>Edge 语音连不上时会自动降级为系统发音，第一次会提示你一次。</span>
+            </div>
           </div>
 
+          <div v-if="settings.ttsEngine !== 'system'" class="switch-row">
+            <div class="switch-text">
+              <div class="switch-title">{{ settings.ttsEngine === 'youdao' ? '口音' : '发音人' }}</div>
+              <div class="switch-desc">
+                {{
+                  settings.ttsEngine === 'youdao'
+                    ? '有道只提供美音 / 英音两种'
+                    : 'Edge 在线语音，跨平台同一套音色'
+                }}
+              </div>
+            </div>
+            <div class="voice-picker">
+              <n-select
+                class="voice-select"
+                size="small"
+                :value="settings.ttsVoice"
+                :options="voiceOptions"
+                :consistent-menu-width="false"
+                @update:value="(v: string) => store.save({ ttsVoice: v })"
+              />
+              <n-button size="small" quaternary :loading="previewing" @click="previewVoice">
+                <template #icon>
+                  <n-icon :component="VolumeHighOutline" :size="15" />
+                </template>
+              </n-button>
+            </div>
+          </div>
+          <div v-if="settings.ttsEngine === 'edge'" class="switch-row proxy-row">
+            <div class="switch-text">
+              <div class="switch-title">语音代理</div>
+              <div class="switch-desc">留空即可：会自动读取系统代理（Clash / v2ray 开「系统代理」就够了）。要单独指定时填 http://127.0.0.1:端口</div>
+            </div>
+            <n-input
+              class="proxy-input"
+              size="small"
+              :value="settings.ttsProxy"
+              :placeholder="proxyPlaceholder"
+              @change="(v: string) => store.save({ ttsProxy: v.trim() })"
+            />
+          </div>
           <div class="shortcut-row">
             <div>
               <div class="shortcut-label">紧急逃生快捷键</div>
@@ -730,39 +1172,224 @@ async function removeBackground(): Promise<void> {
           </div>
         </section>
 
+        <section
+          v-show="active === 'general'"
+          id="panel-general-data"
+          class="panel"
+          role="tabpanel"
+          aria-labelledby="tab-general"
+          aria-label="数据与隐私"
+          tabindex="0"
+        >
+          <header class="panel-head">
+            <span class="panel-ico"><n-icon :component="HardwareChipOutline" :size="16" /></span>
+            <div>
+              <h2 class="panel-title">数据与隐私</h2>
+              <p class="panel-desc">单词、复习记录、设置全部留在本机。</p>
+            </div>
+            <span class="panel-chip">词库 {{ dictKb }}</span>
+          </header>
+
+          <div class="privacy-note">
+            <n-icon :component="CloudOfflineOutline" :size="14" />
+            单词与复习记录只存本机；发音按你选的引擎联网合成，且只发送当前单词
+          </div>
+          <div class="path-label">数据目录</div>
+          <div class="path-box" :title="store.dataDir">{{ store.dataDir }}</div>
+          <div class="data-actions">
+            <n-button size="small" @click="openDataDir">
+              <template #icon>
+                <n-icon :component="FolderOpenOutline" :size="14" />
+              </template>
+              打开数据目录
+            </n-button>
+            <n-button size="small" @click="showDictDetail = true">
+              <template #icon>
+                <n-icon :component="BookOutline" :size="14" />
+              </template>
+          离线词典
+            </n-button>
+          </div>
+        </section>
+
+        <!-- ── 关于：软件更新 ───────────────────────────────── -->
+        <section
+          v-show="active === 'about'"
+          id="panel-about-update"
+          class="panel"
+          role="tabpanel"
+          aria-labelledby="tab-about"
+          aria-label="软件更新"
+          tabindex="0"
+        >
+          <header class="panel-head">
+            <span class="panel-ico"><n-icon :component="CloudDownloadOutline" :size="16" /></span>
+            <div>
+              <h2 class="panel-title">软件更新</h2>
+              <p class="panel-desc">版本号从 GitHub Releases 读，下载走发布页，不在后台偷偷替换文件。</p>
+            </div>
+            <span class="panel-chip">v{{ currentVersion }}</span>
+          </header>
+
+          <div class="ver-card" :class="`is-${updateState}`">
+            <div class="ver-main">
+              <div class="ver-line">
+                <span class="ver-name">赶词工</span>
+                <span class="ver-num">v{{ currentVersion }}</span>
+              </div>
+              <div class="ver-state">
+                <template v-if="updateState === 'idle'">
+                  <n-icon :component="InformationCircleOutline" :size="13" />
+                  还没检查，点右下角按钮问一下 GitHub
+                </template>
+                <template v-else-if="updateState === 'newer'">
+                  <n-icon :component="SparklesOutline" :size="13" />
+                  有新版本 v{{ updateInfo?.latestVersion?.replace(/^v/i, '') }} 可用
+                </template>
+                <template v-else-if="updateState === 'latest'">
+                  <n-icon :component="CheckmarkCircleOutline" :size="13" />
+                  已是最新版本
+                </template>
+                <template v-else-if="updateState === 'failed'">
+                  <n-icon :component="WarningOutline" :size="13" />
+                  这次没查成功，可以再试一次
+                </template>
+                <template v-else>
+                  <n-icon :component="InformationCircleOutline" :size="13" />
+                  仓库还没发布过 Release，暂时没有可对比的版本
+                </template>
+              </div>
+            </div>
+            <div class="ver-actions">
+              <n-button size="small" :loading="checking" @click="checkUpdate">
+                <template #icon>
+                  <n-icon :component="RefreshOutline" :size="14" />
+                </template>
+                检查更新
+              </n-button>
+              <n-button
+                v-if="updateState === 'newer'"
+                size="small"
+                type="primary"
+                @click="openReleasePage(updateInfo?.releaseUrl)"
+              >
+                <template #icon>
+                  <n-icon :component="OpenOutline" :size="14" />
+                </template>
+                去下载
+              </n-button>
+            </div>
+          </div>
+
+          <p v-if="updateError" class="update-error">
+            <n-icon :component="WarningOutline" :size="13" />
+            {{ updateError }}
+          </p>
+
+          <div v-if="updateState === 'newer' && updateInfo?.notes" class="release-notes">
+            <div class="release-notes-head">
+              这次更新了什么
+              <span v-if="updateInfo.releaseName" class="release-notes-name">{{ updateInfo.releaseName }}</span>
+            </div>
+            <pre class="release-notes-body">{{ updateInfo.notes }}</pre>
+          </div>
+
+          <div class="switch-row">
+            <div class="switch-text">
+              <div class="switch-title">开启自动检查更新</div>
+              <div class="switch-desc">启动时静默查一次，有新版本在设置页标出来；不下载、不打扰</div>
+            </div>
+            <n-switch
+              :value="settings.updateAutoCheck"
+              size="small"
+              @update:value="(v: boolean) => store.save({ updateAutoCheck: v })"
+            />
+          </div>
+
+          <div class="meta-row">
+            <span>上次检查</span>
+            <span class="meta-val">{{ lastCheckedLabel }}</span>
+          </div>
+          <div class="meta-row">
+            <span>更新源</span>
+            <button type="button" class="meta-link" @click="openReleasePage(RELEASES_URL)">
+              github.com/RayJenson/gancigong
+              <n-icon :component="LinkOutline" :size="12" />
+            </button>
+          </div>
+          <p class="net-hint">
+            <n-icon :component="WarningOutline" :size="12" />
+            会自动跟随系统代理（Clash / v2ray 打开「系统代理」就够了，不用手动填）。如果仍然连不上，多半是代理只接管了浏览器——把代理切成 TUN 模式再试。
+          </p>
+        </section>
+
+        <!-- ── 关于：项目信息 ───────────────────────────────── -->
+        <section
+          v-show="active === 'about'"
+          id="panel-about-project"
+          class="panel"
+          role="tabpanel"
+          aria-labelledby="tab-about"
+          aria-label="项目信息"
+          tabindex="0"
+        >
+          <header class="panel-head">
+            <span class="panel-ico"><n-icon :component="CubeOutline" :size="16" /></span>
+            <div>
+              <h2 class="panel-title">项目信息</h2>
+              <p class="panel-desc">开源、本地优先，词库和记录都在你自己机器上。</p>
+            </div>
+            <span class="panel-chip">MIT</span>
+          </header>
+
+          <div class="about-hero">
+            <div class="about-mark"><n-icon :component="RocketOutline" :size="22" /></div>
+            <div class="about-hero-text">
+              <div class="about-name">赶词工</div>
+              <div class="about-tag">主动触发型单词复习工具 —— 到点弹窗，逼你抬头看一眼</div>
+            </div>
+          </div>
+
+          <div class="info-grid">
+            <div class="info-item">
+              <span class="info-key">当前版本</span>
+              <span class="info-val">v{{ currentVersion }}</span>
+            </div>
+            <div class="info-item">
+              <span class="info-key">技术栈</span>
+              <span class="info-val">Tauri 2 · Vue 3 · SQLite</span>
+            </div>
+            <div class="info-item">
+              <span class="info-key">数据存储</span>
+              <span class="info-val">纯本地，不上传云端</span>
+            </div>
+            <div class="info-item">
+              <span class="info-key">离线词库</span>
+              <span class="info-val">{{ dictKb }} · ECDICT</span>
+            </div>
+          </div>
+
+          <div class="repo-box">
+            <n-icon :component="LogoGithub" :size="16" />
+            <div class="repo-text">
+              <div class="repo-url">github.com/RayJenson/gancigong</div>
+              <div class="repo-sub">源码、更新日志、问题反馈都在这里</div>
+            </div>
+            <n-button size="small" @click="openReleasePage(REPO_URL)">
+              <template #icon>
+                <n-icon :component="OpenOutline" :size="14" />
+              </template>
+              查看源码
+            </n-button>
+          </div>
+
+          <p class="about-foot">
+            <n-icon :component="ShieldCheckmarkOutline" :size="12" />
+            发音按你选的引擎联网合成，且只发送当前单词；除此之外不产生任何网络请求。
+          </p>
+        </section>
       </div>
     </div>
-
-    <section class="panel panel-wide">
-      <header class="panel-head">
-        <span class="panel-ico"><n-icon :component="HardwareChipOutline" :size="16" /></span>
-        <div>
-          <h2 class="panel-title">数据与隐私</h2>
-          <p class="panel-desc">单词、复习记录、设置全部留在本机。</p>
-        </div>
-        <span class="panel-index">06</span>
-      </header>
-
-      <div class="privacy-note">
-        <n-icon :component="CloudOfflineOutline" :size="14" />
-        本机 SQLite 存储，不联网、不上传
-      </div>
-      <div class="path-box" :title="store.dataDir">{{ store.dataDir }}</div>
-      <div class="data-actions">
-        <n-button size="small" @click="openDataDir">
-          <template #icon>
-            <n-icon :component="FolderOpenOutline" :size="14" />
-          </template>
-          打开数据目录
-        </n-button>
-        <n-button size="small" @click="showDictDetail = true">
-          <template #icon>
-            <n-icon :component="BookOutline" :size="14" />
-          </template>
-          离线词典
-        </n-button>
-      </div>
-    </section>
 
     <n-modal
       v-model:show="showDictDetail"
@@ -810,13 +1437,6 @@ async function removeBackground(): Promise<void> {
   padding: 26px 30px 34px;
 }
 
-.eyebrow {
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  color: var(--color-muted);
-}
-
 .page-head {
   display: flex;
   align-items: flex-end;
@@ -826,7 +1446,7 @@ async function removeBackground(): Promise<void> {
 }
 
 .page-title {
-  margin: 5px 0 0;
+  margin: 0;
   font-size: 24px;
   font-weight: 700;
   line-height: 1.2;
@@ -861,83 +1481,105 @@ async function removeBackground(): Promise<void> {
   box-shadow: 0 0 0 3px rgb(62 156 116 / 0.14);
 }
 
-.summary {
+/* ── 选项卡外壳：左栏分类导航，右栏内容 ───────────────────────── */
+.shell {
+  display: grid;
+  grid-template-columns: 214px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 18px;
+}
+
+.tabs {
+  position: sticky;
+  top: 18px;
   display: flex;
-  align-items: stretch;
+  flex-direction: column;
+  gap: 3px;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-card);
-  background:
-    radial-gradient(120% 160% at 100% 0%, rgb(194 121 44 / 0.06), transparent 55%),
-    linear-gradient(165deg, var(--color-surface), var(--color-surface-2));
-  box-shadow: 0 1px 2px rgb(28 36 31 / 0.03);
+  background: var(--color-surface);
+  padding: 10px;
+  box-shadow: 0 1px 2px rgb(39 54 105 / 0.04);
 }
 
-.summary-item {
+.tab {
   display: flex;
-  flex: 1;
-  min-width: 0;
   align-items: center;
   gap: 10px;
-  padding: 11px 16px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  padding: 8px 10px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
 }
 
-.summary-item + .summary-item {
-  border-left: 1px solid var(--color-line);
+.tab:hover {
+  background: var(--color-soft);
 }
 
-.summary-ico {
+.tab-ico {
   display: grid;
   height: 28px;
   width: 28px;
   flex: none;
   place-items: center;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--color-brand) 7%, var(--color-raised));
+  border: 1px solid var(--color-line);
+  border-radius: 9px;
+  background: var(--color-surface-2);
+  color: var(--color-muted-ink);
+  transition:
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease);
+}
+
+.tab-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.tab-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--color-ink-2);
+}
+
+.tab-value {
+  overflow: hidden;
+  font-size: 10.5px;
+  color: var(--color-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab.is-active {
+  background: var(--color-primary-soft);
+}
+
+.tab.is-active .tab-ico {
+  border-color: color-mix(in srgb, var(--color-brand) 26%, transparent);
+  background: color-mix(in srgb, var(--color-brand) 10%, var(--color-raised));
   color: var(--color-brand);
 }
 
-.summary-body {
-  min-width: 0;
-}
-
-.summary-label {
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
-  color: var(--color-muted);
-}
-
-.summary-value {
-  display: block;
-  margin-top: 1px;
-  overflow: hidden;
-  font-family: var(--font-term);
-  font-size: 15px;
+.tab.is-active .tab-label {
   font-weight: 600;
-  color: var(--color-ink);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+  color: var(--color-primary);
 }
 
-.summary-extra {
-  margin-left: 6px;
-  font-family: var(--font-sans);
-  font-size: 10px;
-  font-style: normal;
-  font-weight: 500;
-  color: #8a5a1c;
+.tab.is-active .tab-value {
+  color: color-mix(in srgb, var(--color-brand) 62%, var(--color-muted));
 }
 
-.columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
-  gap: 14px;
-  align-items: start;
-  margin-top: 14px;
-}
-
-.col-main,
-.col-side {
+.tab-body {
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -948,8 +1590,8 @@ async function removeBackground(): Promise<void> {
   border: 1px solid var(--color-line);
   border-radius: var(--radius-card);
   background: var(--color-surface);
-  padding: 18px 20px 20px;
-  box-shadow: 0 1px 2px rgb(28 36 31 / 0.03);
+  padding: 20px 22px 22px;
+  box-shadow: 0 1px 2px rgb(39 54 105 / 0.04);
 }
 
 .panel-head {
@@ -957,6 +1599,12 @@ async function removeBackground(): Promise<void> {
   align-items: flex-start;
   gap: 11px;
   margin-bottom: 14px;
+}
+
+/* 中间那块不给 min-width: 0 的话，长描述会把右上角的 chip 顶到下一行独占一行 */
+.panel-head > div {
+  min-width: 0;
+  flex: 1;
 }
 
 .panel-ico {
@@ -986,54 +1634,24 @@ async function removeBackground(): Promise<void> {
   color: var(--color-muted);
 }
 
-.panel-index {
+/* 原来右上角那个装饰性 01/02 编号，换成会随设置变化的当前值 */
+.panel-chip {
   margin-left: auto;
-  padding-top: 2px;
-  font-family: var(--font-term);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  color: color-mix(in srgb, var(--color-muted) 42%, transparent);
+  flex: none;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-canvas) 60%, var(--color-raised));
+  padding: 3px 9px;
+  font-size: 10px;
+  color: var(--color-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .panel-foot {
   margin: 10px 0 0;
   font-size: 10.5px;
   color: var(--color-muted);
-}
-
-/* 数据与隐私：横跨底部的收尾卡片，让两栏高度收在一条线上 */
-.panel-wide {
-  display: grid;
-  grid-template-columns: minmax(230px, 0.8fr) minmax(0, 1.6fr) auto;
-  grid-template-areas:
-    'head note actions'
-    'head path actions';
-  align-items: center;
-  column-gap: 26px;
-  margin-top: 14px;
-}
-
-.panel-wide .panel-head {
-  grid-area: head;
-  margin-bottom: 0;
-}
-
-.panel-wide .privacy-note {
-  grid-area: note;
-  align-self: end;
-  padding-bottom: 3px;
-}
-
-.panel-wide .path-box {
-  grid-area: path;
-  align-self: start;
-  margin-top: 4px;
-}
-
-.panel-wide .data-actions {
-  grid-area: actions;
-  flex-wrap: nowrap;
-  margin-top: 0;
 }
 
 /* 复习时段 */
@@ -1138,6 +1756,8 @@ async function removeBackground(): Promise<void> {
 .field-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* 面板变成单栏后宽度翻倍，输入框别跟着拉成一根面条 */
+  max-width: 760px;
   gap: 12px;
   margin-top: 14px;
   padding-top: 14px;
@@ -1146,6 +1766,7 @@ async function removeBackground(): Promise<void> {
 
 .field-grid.two {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 540px;
   margin-top: 12px;
   padding-top: 0;
   border-top: 0;
@@ -1290,6 +1911,16 @@ async function removeBackground(): Promise<void> {
   max-width: 340px;
 }
 
+/* 出题方式 / 背词顺序：下拉框原本就窄，单栏面板里单独收一下 */
+.sub-block .n-select {
+  max-width: 340px;
+}
+
+/* 发音引擎三选一：面板变宽后卡片跟着拉长，两条提示文字会显得很散 */
+.engine-grid {
+  max-width: 620px;
+}
+
 .hint {
   display: flex;
   gap: 7px;
@@ -1415,6 +2046,105 @@ async function removeBackground(): Promise<void> {
   font-size: 11px;
   line-height: 1.5;
   color: var(--color-muted);
+}
+
+.voice-picker {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* 发音引擎三选一：卡片轻一点，别抢了上面「复习形态」的视觉权重 */
+.engine-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.engine-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid var(--color-line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--color-canvas) 26%, var(--color-raised));
+  padding: 9px 10px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.engine-card:hover {
+  border-color: color-mix(in srgb, var(--color-brand) 32%, var(--color-line));
+}
+
+.engine-card.is-active {
+  border-color: color-mix(in srgb, var(--color-brand) 55%, var(--color-raised));
+  background: color-mix(in srgb, var(--color-brand) 5%, var(--color-raised));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand) 8%, transparent);
+}
+
+.engine-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.engine-mark {
+  display: grid;
+  height: 12px;
+  width: 12px;
+  margin-left: auto;
+  flex: none;
+  place-items: center;
+  border: 1.5px solid color-mix(in srgb, var(--color-muted) 45%, transparent);
+  border-radius: 50%;
+}
+
+.engine-card.is-active .engine-mark {
+  border-color: var(--color-brand);
+  background: var(--color-brand);
+}
+
+.engine-card.is-active .engine-mark::after {
+  content: '';
+  height: 4px;
+  width: 4px;
+  border-radius: 50%;
+  background: var(--color-on-brand);
+}
+
+/* 面板是两列网格，右侧控件固定宽度时左侧文字要能自己收缩 */
+.switch-row .switch-text {
+  min-width: 0;
+}
+
+.voice-select {
+  width: 190px;
+}
+
+.proxy-input {
+  /* 190px 时占位符「留空自动跟随系统代理」会被截在括号上，给到 210px 能完整显示 */
+  width: 210px;
+  flex-shrink: 0;
+}
+
+/* 窄屏下说明文字会被这 210px 压成一条竖列（实测折成 7 行），改成上下堆叠 */
+@media (max-width: 720px) {
+  .proxy-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .proxy-row .proxy-input {
+    width: auto;
+  }
 }
 
 .warn {
@@ -1582,8 +2312,15 @@ async function removeBackground(): Promise<void> {
   color: var(--color-muted);
 }
 
+.path-label {
+  margin-top: 14px;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--color-muted);
+}
+
 .path-box {
-  margin-top: 10px;
+  margin-top: 6px;
   overflow: hidden;
   border: 1px solid var(--color-line);
   border-radius: 9px;
@@ -1616,11 +2353,11 @@ async function removeBackground(): Promise<void> {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border-radius: 11px;
   background: color-mix(in srgb, var(--color-canvas) 26%, var(--color-raised));
-  padding: 7px;
+  padding: 8px;
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -1638,10 +2375,11 @@ async function removeBackground(): Promise<void> {
 
 .theme-preview {
   display: flex;
-  height: 52px;
+  /* 预览图从 52 拉到 76：卡片原来矮得像缩略图，看不出亮暗差别 */
+  height: 76px;
   overflow: hidden;
   border: 1px solid rgb(0 0 0 / 0.08);
-  border-radius: 6px;
+  border-radius: 7px;
   background: #f4f1e9;
 }
 
@@ -1655,12 +2393,12 @@ async function removeBackground(): Promise<void> {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px;
+  gap: 6px;
+  padding: 9px;
 }
 
 .tp-bar {
-  height: 5px;
+  height: 6px;
   width: 52%;
   border-radius: 3px;
   background: #d8d0c0;
@@ -1669,12 +2407,12 @@ async function removeBackground(): Promise<void> {
 .tp-card {
   flex: 1;
   border: 1px solid #e4dfd3;
-  border-radius: 4px;
+  border-radius: 5px;
   background: #fffdf8;
 }
 
 .tp-card.short {
-  flex: 0 0 9px;
+  flex: 0 0 12px;
   width: 64%;
 }
 
@@ -1735,8 +2473,8 @@ async function removeBackground(): Promise<void> {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 0 2px 1px;
-  font-size: 11px;
+  padding: 1px 2px 2px;
+  font-size: 11.5px;
   font-weight: 500;
   color: var(--color-ink);
 }
@@ -1767,7 +2505,9 @@ async function removeBackground(): Promise<void> {
 /* 主题色色板 */
 .accent-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* 7 个色板排 4 列正好一行半，最后一行留 3 格而不是孤零零 1 格 */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  max-width: 660px;
   gap: 8px;
 }
 
@@ -1897,17 +2637,59 @@ async function removeBackground(): Promise<void> {
   color: var(--color-muted);
 }
 
+/* 强度调节整块：用浅底把「滑杆 + 刻度 + 提示」圈成一个整体，别和上传框混在一起 */
+.scrim-box {
+  margin-top: 14px;
+  border: 1px solid var(--color-line);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--color-canvas) 40%, var(--color-raised));
+  padding: 11px 13px 12px;
+}
+
 .scrim-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 12px;
+  gap: 12px;
+}
+
+/* 没背景图时滑杆禁用，整块一起降透明度，避免看起来像坏掉了 */
+.scrim-box.is-locked .scrim-label,
+.scrim-box.is-locked .scrim-value {
+  color: var(--color-muted-2);
+}
+
+/* 禁用时轨道不该还带品牌色，否则像「已开启但拉不动」 */
+.scrim-box.is-locked :deep(.n-slider-rail__fill) {
+  background-color: var(--color-line-strong);
+}
+
+.scrim-box.is-locked :deep(.n-slider-handle) {
+  border-color: var(--color-line-strong);
 }
 
 .scrim-label {
   flex: none;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--color-ink);
+}
+
+/* 刻度提示：让人知道往哪边拖是「更清楚」。
+   左侧缩进 = 标签宽度 + gap，右侧缩进 = 数值列宽 + gap，和轨道两端对齐 */
+.scrim-scale {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px 54px 0 84px;
+  font-size: 10px;
+  color: var(--color-muted-2);
+}
+
+.scrim-hint {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 8px 0 0;
+  font-size: 10.5px;
+  color: var(--color-muted);
 }
 
 .scrim-slider {
@@ -1916,10 +2698,10 @@ async function removeBackground(): Promise<void> {
 }
 
 .scrim-value {
-  width: 36px;
+  width: 42px;
   flex: none;
   text-align: right;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--color-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -2008,9 +2790,42 @@ async function removeBackground(): Promise<void> {
   color: var(--color-accent);
 }
 
-@media (max-width: 1080px) {
-  .columns {
+/* 窄窗口：左侧竖排导航收成顶部横向滚动条，别把内容挤成一条麻花 */
+@media (max-width: 900px) {
+  .shell {
     grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .tabs {
+    position: static;
+    flex-direction: row;
+    /* 四个页签在窄屏一行塞不下，宁可折成两行也别让最后一个被裁掉半截 */
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 7px;
+  }
+
+  .tab {
+    flex: none;
+    gap: 7px;
+    padding: 6px 10px;
+  }
+
+  .tab-ico {
+    height: 24px;
+    width: 24px;
+  }
+
+  .tab-label {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  /* 横排时副标题挤不下，藏掉，别硬撑成两行 */
+  .tab-value {
+    display: none;
   }
 }
 
@@ -2025,43 +2840,50 @@ async function removeBackground(): Promise<void> {
     gap: 10px;
   }
 
-  .summary {
+  .panel {
+    padding: 16px 16px 18px;
+  }
+
+  .panel-head {
     flex-wrap: wrap;
   }
 
-  .summary-item {
-    flex: 1 1 45%;
-  }
-
-  .panel-wide {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'head'
-      'note'
-      'path'
-      'actions';
-    row-gap: 10px;
-  }
-
-  .panel-wide .privacy-note {
-    align-self: start;
-    padding-bottom: 0;
-  }
-
-  .panel-wide .path-box {
-    margin-top: 0;
-  }
-
-  .panel-wide .data-actions {
-    flex-wrap: wrap;
-  }
-
-  .summary-item + .summary-item {
-    border-left: 0;
+  .panel-chip {
+    order: 3;
+    margin-left: 0;
   }
 
   .field-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  /* 四个页签横排塞不下、折行又会剩一个孤零零挂在第二行，干脆排成 2×2 */
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .tab {
+    justify-content: flex-start;
+  }
+
+  /* 极窄时「开始 – 结束 + 时长 + 删除」一行塞不下，让时长和删除按钮掉到第二行 */
+  .window-row {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .window-duration {
+    margin-left: 34px;
+  }
+
+  .window-del {
+    order: 4;
+    margin-left: auto;
+    margin-right: 2px;
   }
 }
 
@@ -2070,6 +2892,326 @@ async function removeBackground(): Promise<void> {
   .field-grid,
   .field-grid.two {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 色板名在 4 列里会挤成两行，窄屏退回 2 列 */
+  .accent-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ── 关于页 ─────────────────────────────────────────────────── */
+.ver-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--color-canvas) 42%, var(--color-raised));
+  padding: 13px 15px;
+}
+
+/* 有新版本时整块染色，一眼能看出来；其余状态保持中性 */
+.ver-card.is-newer {
+  border-color: color-mix(in srgb, var(--color-brand) 30%, transparent);
+  background: color-mix(in srgb, var(--color-brand) 7%, var(--color-raised));
+}
+
+.ver-main {
+  min-width: 0;
+}
+
+.ver-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ver-name {
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+}
+
+.ver-num {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--color-muted);
+}
+
+.ver-state {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--color-muted);
+}
+
+.ver-card.is-newer .ver-state {
+  color: var(--color-brand);
+  font-weight: 500;
+}
+
+.ver-card.is-failed {
+  border-color: color-mix(in srgb, #e75f76 26%, transparent);
+}
+
+.ver-card.is-failed .ver-state {
+  color: #b44458;
+}
+
+html[data-theme='dark'] .ver-card.is-failed .ver-state {
+  color: #f094a5;
+}
+
+.ver-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+}
+
+.update-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 10px 0 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, #e75f76 10%, transparent);
+  padding: 8px 11px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: #b44458;
+}
+
+html[data-theme='dark'] .update-error {
+  color: #f094a5;
+}
+
+.release-notes {
+  margin-top: 10px;
+  border: 1px solid var(--color-line);
+  border-radius: 11px;
+  overflow: hidden;
+}
+
+.release-notes-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-surface-2);
+  padding: 7px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-ink-2);
+}
+
+.release-notes-name {
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+/* Release 正文是 Markdown 原文：留着换行按原样看，别擅自渲染 */
+.release-notes-body {
+  margin: 0;
+  max-height: 190px;
+  overflow: auto;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--color-muted-ink);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px dashed var(--color-line);
+  padding: 9px 0;
+  font-size: 11.5px;
+  color: var(--color-muted);
+}
+
+.meta-val {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11px;
+  color: var(--color-ink-2);
+}
+
+/* 用 button 而不是 a：桌面端不接管链接跳转，统一走后端 open_external */
+.meta-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11px;
+  color: var(--color-brand);
+  cursor: pointer;
+}
+
+.meta-link:hover {
+  text-decoration: underline;
+}
+
+.net-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 12px 0 0;
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: var(--color-muted);
+}
+
+.about-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 13px;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--color-brand) 9%, var(--color-raised)),
+    var(--color-raised) 62%
+  );
+  padding: 14px 16px;
+}
+
+.about-mark {
+  display: grid;
+  height: 40px;
+  width: 40px;
+  flex: none;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--color-brand) 24%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-brand) 12%, var(--color-raised));
+  color: var(--color-brand);
+}
+
+.about-hero-text {
+  min-width: 0;
+}
+
+.about-name {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+}
+
+.about-tag {
+  margin-top: 3px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-muted);
+}
+
+.info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 11px;
+  background: var(--color-line);
+}
+
+.info-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: var(--color-raised);
+  padding: 9px 12px;
+}
+
+.info-key {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--color-muted);
+}
+
+.info-val {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--color-ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.repo-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--color-canvas) 42%, var(--color-raised));
+  padding: 11px 13px;
+  color: var(--color-muted-ink);
+}
+
+.repo-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.repo-url {
+  overflow: hidden;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11px;
+  color: var(--color-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.repo-sub {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--color-muted);
+}
+
+.about-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 12px 0 0;
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: var(--color-muted);
+}
+
+@media (max-width: 620px) {
+  .ver-card {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .ver-actions {
+    justify-content: flex-end;
+  }
+
+  .info-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .repo-box {
+    flex-wrap: wrap;
   }
 }
 </style>

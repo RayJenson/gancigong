@@ -3,15 +3,19 @@ export type ReviewMode = 'gentle' | 'fullscreen'
 export type ReviewSkin = 'default' | 'word' | 'vscode' | 'cmd'
 /** auto = 新词默写、复习过的选义；spell = 固定默写；choice = 固定看词选义 */
 export type PracticeMode = 'auto' | 'spell' | 'choice'
+/** 背词顺序：按录入、按字母、随机 */
+export type LearnOrder = 'created' | 'term' | 'random'
 export type LockLevel = 'app' | 'kiosk'
 /** light = 亮色；dark = 暗色；system = 跟随系统 */
 export type ThemeMode = 'light' | 'dark' | 'system'
-/** 主题色色板：松柏绿 / 海岛蓝 / 樱花粉 / 暮山紫 / 琥珀橙 / 烟墨灰 */
-export type ThemeAccent = 'pine' | 'ocean' | 'sakura' | 'violet' | 'amber' | 'slate'
+/** 主题色色板：远山蓝 / 翡翠绿 / 晴空蓝 / 玫瑰粉 / 葡萄紫 / 蜜橘橙 / 湖水青 */
+export type ThemeAccent = 'blue' | 'pine' | 'ocean' | 'sakura' | 'violet' | 'amber' | 'slate'
 /** 打字练习取词范围：全部 / 今日要复习 / 今日新学 / 已经学过 / 打错过 */
 export type PracticeScope = 'all' | 'dueToday' | 'learnedToday' | 'learned' | 'wrong'
 /** 练习巩固取词范围：今日已学回顾 / 错词回顾 / 复习中单词 */
 export type ReinforceScope = 'studiedToday' | 'wrongReview' | 'reviewing'
+/** 词表浏览的额外筛法：没学过 / 已掌握（间隔 >= 7 天） */
+export type WordScope = PracticeScope | ReinforceScope | 'fresh' | 'mastered'
 /** 0 = 不认识，1 = 认识 */
 export type Rating = 0 | 1
 export type RoundStatus = 'open' | 'done' | 'aborted' | 'skipped' | 'empty'
@@ -29,11 +33,19 @@ export interface Settings {
   dailyNewWords: number
   mode: ReviewMode
   practiceMode: PracticeMode
+  /** 取新词的顺序；复习到期词仍按到期时间排 */
+  learnOrder: LearnOrder
   lockLevel: LockLevel
   lockAllDisplays: boolean
   delayQuotaPerDay: number
   delayMinutes: number
   ttsEnabled: boolean
+  /** Edge TTS 发音人 id（见 ttsVoices()），空串 = 后端用默认音色 */
+  ttsVoice: string
+  /** 发音引擎：edge = 微软在线、youdao = 有道在线、system = 系统自带 */
+  ttsEngine: TtsEngine
+  /** 语音专用 HTTP 代理，如 http://127.0.0.1:7890；空串 = 直连 */
+  ttsProxy: string
   autostart: boolean
   activeListId: number | null
   themeMode: ThemeMode
@@ -47,6 +59,10 @@ export interface Settings {
   /** 悬浮球上次的位置（逻辑像素），null = 默认位置 */
   floatX: number | null
   floatY: number | null
+  /** 启动后自动向 GitHub Releases 查一次有没有新版本 */
+  updateAutoCheck: boolean
+  /** 上次检查成功的时间戳（毫秒），null = 从没查过 */
+  updateCheckedAt: number | null
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -56,20 +72,42 @@ export const DEFAULT_SETTINGS: Settings = {
   dailyNewWords: 10,
   mode: 'gentle',
   practiceMode: 'auto',
+  learnOrder: 'created',
   lockLevel: 'app',
   lockAllDisplays: true,
   delayQuotaPerDay: 3,
   delayMinutes: 10,
   ttsEnabled: true,
+  ttsVoice: 'en-US-AriaNeural',
+  ttsEngine: 'edge',
+  ttsProxy: '',
   autostart: false,
   activeListId: null,
   themeMode: 'system',
-  themeAccent: 'pine',
+  themeAccent: 'blue',
   themeBackground: '',
   themeScrim: 60,
   floatBall: true,
   floatX: null,
   floatY: null,
+  updateAutoCheck: true,
+  updateCheckedAt: null,
+}
+
+/** 一次更新检查的结果，对应 Rust 的 UpdateInfo */
+export interface UpdateInfo {
+  /** 当前运行的版本 */
+  currentVersion: string
+  /** GitHub 上最新的 tag，null = 仓库还没发过 Release */
+  latestVersion: string | null
+  hasUpdate: boolean
+  releaseUrl: string | null
+  releaseName: string | null
+  /** Release 正文（Markdown 原文） */
+  notes: string
+  publishedAt: string | null
+  /** 这次检查的时刻（毫秒） */
+  checkedAt: number
 }
 
 export interface ThemeState {
@@ -214,6 +252,8 @@ export interface ListInfo {
   wordCount: number
   dueCount: number
   unitCount: number
+  /** 这本词书专属的背词顺序；null / 缺省 = 跟随设置页的全局值 */
+  learnOrder?: LearnOrder | null
 }
 
 /** 词表下的可选单元；词表可以完全没有单元 */
@@ -243,7 +283,7 @@ export interface WordQuery {
   query?: string
   needMeaningOnly?: boolean
   /** 取词范围，不传 = 全部单词 */
-  scope?: PracticeScope | ReinforceScope | null
+  scope?: WordScope | null
   sort?: 'due' | 'term' | 'lapses' | 'created'
   limit?: number
   offset?: number
@@ -335,10 +375,39 @@ export interface DelayResult {
   minutes: number
 }
 
+/** Edge TTS 可选发音人 */
+export interface TtsVoice {
+  id: string
+  name: string
+  /** 女 / 男 */
+  gender: string
+  /** 美音 / 英音 / 澳音 */
+  accent: string
+  desc: string
+}
+
+/** edge = 微软 Edge 神经语音；youdao = 有道词典发音；system = 系统自带语音 */
+export type TtsEngine = 'edge' | 'youdao' | 'system'
+
+export interface TtsClip {
+  /** base64 的 MP3；选了系统引擎时为空串 */
+  audio: string
+  engine: TtsEngine
+}
+
 /** 桥接给渲染层的 API，preload 实现、renderer 消费 */
 export interface GanciApi {
   settingsAll(): Promise<SettingsBundle>
   settingsSet(patch: Partial<Settings>): Promise<Settings>
+
+  /** Edge TTS 发音人列表 */
+  ttsVoices(): Promise<TtsVoice[]>
+  /**
+   * 按设置里选定的引擎合成一句英文，返回音频与所用引擎。
+   * 系统引擎直接回空音频由界面播报；在线引擎失败则报错，由界面降级到系统语音。
+   * voice 不传 = 用设置里的发音人；音频在后端按「引擎 + 发音人 + 文本」落盘缓存。
+   */
+  ttsSpeak(text: string, voice?: string | null): Promise<TtsClip>
 
   themeState(): Promise<ThemeState>
   /** 选择图片 → 复制进数据目录 → 返回 data URL；取消返回 null */
@@ -349,6 +418,10 @@ export interface GanciApi {
   listsCreate(name: string, remark?: string): Promise<number>
   listsRename(id: number, name: string, remark?: string): Promise<boolean>
   listsDelete(id: number): Promise<number>
+  /** 清空整本词书的学习进度（复习记录归零），返回被清掉的条数 */
+  listsResetProgress(id: number): Promise<number>
+  /** 设置词书级背词顺序；null = 跟随全局 */
+  listsSetOrder(id: number, order: LearnOrder | null): Promise<boolean>
 
   unitsList(listId?: number | null): Promise<UnitInfo[]>
   unitsCreate(listId: number, name: string): Promise<number>
@@ -364,7 +437,13 @@ export interface GanciApi {
   wordsImport(path: string, listId: number | null, unitId?: number | null): Promise<ImportResult>
   wordsExport(listId: number | null): Promise<ExportResult | null>
   openDataDir(): Promise<string>
+  /** 向 GitHub Releases 查一次最新版本；没有 Release 时 latestVersion 为 null */
+  updateCheck(): Promise<UpdateInfo>
+  /** 用系统浏览器打开链接，后端只放行本仓库的 GitHub 页面 */
+  openExternal(url: string): Promise<void>
   dictLookup(term: string): Promise<LookupHit | null>
+  /** 本地离线词典候选词搜索，返回最相关的若干条 */
+  dictSearch(query: string, limit?: number): Promise<DictHit[]>
 
   dashboardState(): Promise<DashboardState>
   statsOverview(): Promise<StatsOverview>
@@ -420,6 +499,13 @@ export interface GanciApi {
   onNavigate(cb: (path: string) => void): () => void
   onScheduleChanged(cb: (status: FlowStatus) => void): () => void
   onDelayDenied(cb: (payload: { roundId: number; used: number; quota: number }) => void): () => void
+}
+
+export interface DictHit {
+  term: string
+  phonetic: string
+  meaning: string
+  matchedVia?: string
 }
 
 export interface LookupHit {

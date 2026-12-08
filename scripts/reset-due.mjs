@@ -1,6 +1,6 @@
 /**
  * 探针辅助：把全部学习记录的到期时间拉回「现在」，让复习探针可以反复跑。
- * 用 ELECTRON_RUN_AS_NODE 走 Electron 自带的 node:sqlite，不引入原生依赖。
+ * 直接用 Node 内置的 node:sqlite，不引入原生依赖（需 Node 22+）。
  */
 import { DatabaseSync } from 'node:sqlite'
 import { homedir } from 'node:os'

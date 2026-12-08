@@ -15,7 +15,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&show, &review, &separator, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id("ganci")
-        .tooltip("赶词工 · 别让单词等你")
+        .tooltip("赶词工")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {

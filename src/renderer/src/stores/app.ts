@@ -2,8 +2,9 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { DEFAULT_SETTINGS } from '@shared/types'
 import { accentPreset, type AccentPreset } from '@renderer/lib/accents'
+import { clearTtsCache, setTtsEngine } from '@renderer/lib/tts'
 import { applyThemeDom, watchSystemTheme, type ResolvedTheme } from '@renderer/lib/theme'
-import type { DashboardState, DictionaryStatus, FlowStatus, Settings, ThemeAccent, ThemeMode } from '@shared/types'
+import type { DashboardState, DictionaryStatus, FlowStatus, Settings, ThemeAccent, ThemeMode, UpdateInfo } from '@shared/types'
 
 export const useAppStore = defineStore('app', () => {
   const settings = ref<Settings>({ ...DEFAULT_SETTINGS })
@@ -22,6 +23,7 @@ export const useAppStore = defineStore('app', () => {
     try {
       const bundle = await window.ganci.settingsAll()
       settings.value = bundle.settings
+      setTtsEngine(bundle.settings.ttsEngine)
       dictionary.value = bundle.dictionary
       dataDir.value = bundle.dataDir
       await Promise.all([refreshDashboard(), refreshFlow()])
@@ -50,6 +52,9 @@ export const useAppStore = defineStore('app', () => {
   async function save(patch: Partial<Settings>): Promise<boolean> {
     try {
       settings.value = await window.ganci.settingsSet(patch)
+      // 引擎 / 发音人变了要让发音层丢掉旧缓存，否则还念旧音色
+      if (patch.ttsEngine) setTtsEngine(patch.ttsEngine)
+      if (patch.ttsVoice) clearTtsCache()
       await refreshDashboard()
       return true
     } catch (err) {
@@ -134,6 +139,27 @@ export const useAppStore = defineStore('app', () => {
     themeBackgroundUrl.value = null
   }
 
+  /* ── 更新检查 ─────────────────────────────────────────────── */
+
+  /** 启动时静默查到的结果，关于页拿它直接显示，不用再点一次 */
+  const pendingUpdate = ref<UpdateInfo | null>(null)
+
+  /**
+   * 启动时自动查一次。
+   * 一天内查过的就跳过——接口未登录每小时只有 60 次，没必要每次开窗都问。
+   */
+  async function autoCheckUpdate(): Promise<void> {
+    if (!settings.value.updateAutoCheck) return
+    const last = settings.value.updateCheckedAt ?? 0
+    if (last && Date.now() - last < 24 * 3600 * 1000) return
+    try {
+      pendingUpdate.value = await window.ganci.updateCheck()
+      settings.value = { ...settings.value, updateCheckedAt: pendingUpdate.value.checkedAt }
+    } catch {
+      // 启动时的检查失败一律静默：断网、被墙、限流都不该弹窗骚扰
+    }
+  }
+
   return {
     settings,
     dictionary,
@@ -156,5 +182,7 @@ export const useAppStore = defineStore('app', () => {
     setThemeScrim,
     pickThemeBackground,
     clearThemeBackground,
+    pendingUpdate,
+    autoCheckUpdate,
   }
 })

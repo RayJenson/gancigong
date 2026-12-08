@@ -5,10 +5,13 @@ import { NButton, NIcon, NSelect, NSwitch, useMessage } from 'naive-ui'
 import { VolumeHighOutline } from '@vicons/ionicons5'
 import { useAppStore } from '@renderer/stores/app'
 import type { ListInfo, PracticeScope, WordRow } from '@shared/types'
-import { playError, playKey } from '@renderer/lib/typing-sound'
+import { playChime, playError, playKey } from '@renderer/lib/typing-sound'
+import { speakWord, stopSpeak } from '@renderer/lib/tts'
 
 const SESSION_SIZE = 20
 const MAX_POOL = 500
+/** 打完一个词后的停顿：先响「噔噔」，再留出单词上跳回落动画的时间，然后才切词 */
+const ADVANCE_MS = 1200
 
 type Phase = 'ready' | 'typing' | 'done'
 
@@ -35,6 +38,8 @@ const typed = ref<string[]>([])
 const wrong = ref<{ pos: number; ch: string } | null>(null)
 const phase = ref<Phase>('ready')
 const locked = ref(false)
+/** 打完一词后单词上跳回落，靠 class 切换重新触发动画 */
+const bouncing = ref(false)
 const loading = ref(false)
 const totalKeys = ref(0)
 const correctKeys = ref(0)
@@ -131,11 +136,23 @@ function clearTimers(): void {
   }
 }
 
+/** 首个词的自动播报可能被浏览器自动播放策略拦下，等用户敲第一个键再补一次 */
+let pendingAnnounce = false
+
+async function announceWord(): Promise<void> {
+  const term = currentWord.value?.term ?? ''
+  if (!store.settings.ttsEnabled || !term) return
+  const result = await speakWord(term)
+  pendingAnnounce = !result.ok && /notallowed|interact|gesture/i.test(result.error)
+}
+
 function resetTyping(): void {
   clearTimers()
   typed.value = []
   wrong.value = null
   locked.value = false
+  bouncing.value = false
+  pendingAnnounce = false
 }
 
 function resetStats(): void {
@@ -166,6 +183,8 @@ async function loadWords(): Promise<void> {
     phase.value = 'ready'
     resetTyping()
     resetStats()
+    // 首个词的播报放在词出现的同时
+    void announceWord()
   } catch (err) {
     message.error(err instanceof Error ? err.message : '加载练习单词失败')
   } finally {
@@ -196,16 +215,8 @@ function startAnother(): void {
 }
 
 function speak(term: string): void {
-  if (!term || !('speechSynthesis' in window)) return
-  try {
-    const utterance = new SpeechSynthesisUtterance(term)
-    utterance.lang = 'en-US'
-    utterance.rate = 0.92
-    window.speechSynthesis.cancel()
-    window.speechSynthesis.speak(utterance)
-  } catch {
-    /* 系统没装英文语音包时静默跳过 */
-  }
+  if (!term) return
+  void speakWord(term)
 }
 
 function charText(slot: Slot): string {
@@ -241,8 +252,10 @@ function advanceWord(): boolean {
     advanceTimer = undefined
   }
   locked.value = false
+  bouncing.value = false
   typed.value = []
   wrong.value = null
+  pendingAnnounce = false
   if (index.value + 1 >= words.value.length) {
     finalElapsedMs.value = startedAt ? Date.now() - startedAt : elapsedMs.value
     startedAt = null
@@ -250,13 +263,17 @@ function advanceWord(): boolean {
     return true
   }
   index.value += 1
+  // 新词一出现就念，别等用户敲完才知道怎么读
+  void announceWord()
   return false
 }
 
 function finishWord(): void {
   locked.value = true
-  if (store.settings.ttsEnabled && currentWord.value) speak(currentWord.value.term)
-  advanceTimer = window.setTimeout(advanceWord, 220)
+  // 先「噔噔」确认，同时单词向上颠一下再落回原位
+  playChime()
+  bouncing.value = true
+  advanceTimer = window.setTimeout(advanceWord, ADVANCE_MS)
 }
 
 function onKey(event: KeyboardEvent): void {
@@ -279,6 +296,11 @@ function onKey(event: KeyboardEvent): void {
   if (locked.value && advanceWord()) return
   if (phase.value === 'ready') phase.value = 'typing'
   if (startedAt === null) startedAt = Date.now()
+  // 词首播报被自动播放策略拦过，用户这次真实按键就是补播的时机
+  if (pendingAnnounce) {
+    pendingAnnounce = false
+    void announceWord()
+  }
 
   const expected = slots.value.filter((s) => s.letter)[typed.value.length]?.ch
   if (!expected) return
@@ -315,6 +337,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
   if (ticker) clearInterval(ticker)
   clearTimers()
+  stopSpeak()
 })
 </script>
 
@@ -399,7 +422,11 @@ onBeforeUnmount(() => {
       <template v-else>
         <div class="flex flex-1 flex-col items-center justify-center">
           <div class="flex items-end gap-3">
-            <div class="whitespace-pre font-term text-[64px] leading-none">
+            <div
+              :key="index"
+              class="word-line whitespace-pre font-term text-[64px] leading-none"
+              :class="{ 'word-bounce': bouncing }"
+            >
               <span v-for="(slot, i) in slots" :key="i" :class="charClass(slot)">{{ charText(slot) }}</span>
             </div>
             <button
@@ -461,6 +488,40 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* 打完一个词：整行单词往上跳一下再落回原位，和「噔噔」确认音同步 */
+.word-line {
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+
+.word-bounce {
+  animation: word-bounce 900ms cubic-bezier(0.22, 0.68, 0.32, 1) both;
+}
+
+@keyframes word-bounce {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  18% {
+    transform: translateY(-22px) scale(1.02);
+  }
+  42% {
+    transform: translateY(0) scale(0.995);
+  }
+  58% {
+    transform: translateY(-7px) scale(1.005);
+  }
+  76% {
+    transform: translateY(0) scale(1);
+  }
+  88% {
+    transform: translateY(-2px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
 .practice-wrong {
   color: #c93b3b;
   animation: practice-shake 360ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;

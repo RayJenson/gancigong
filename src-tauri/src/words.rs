@@ -1,5 +1,7 @@
 use crate::dictionary::Dictionary;
-use crate::models::{ListInfo, UnitInfo, UpsertResult, WordCounts, WordInput, WordQuery, WordRow};
+use crate::models::{
+    LearnOrder, ListInfo, UnitInfo, UpsertResult, WordCounts, WordInput, WordQuery, WordRow,
+};
 use crate::util::{now, start_of_day, DAY_MS, MASTERED_FROM_MINUTES};
 use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 
@@ -55,7 +57,8 @@ pub fn list_lists(conn: &Connection) -> Result<Vec<ListInfo>, String> {
             "select l.id, l.name, l.remark,
                     count(w.id) as word_count,
                     sum(case when w.id is null then 0 when s.due_at is null then 1 when s.due_at <= ?1 then 1 else 0 end) as due_count,
-                    (select count(*) from units u where u.list_id = l.id) as unit_count
+                    (select count(*) from units u where u.list_id = l.id) as unit_count,
+                    l.learn_order
              from lists l left join words w on w.list_id = l.id
              left join word_states s on s.word_id = w.id
              group by l.id order by l.id",
@@ -70,11 +73,56 @@ pub fn list_lists(conn: &Connection) -> Result<Vec<ListInfo>, String> {
                 word_count: r.get::<_, Option<i64>>(3)?.unwrap_or_default(),
                 due_count: r.get::<_, Option<i64>>(4)?.unwrap_or_default(),
                 unit_count: r.get::<_, Option<i64>>(5)?.unwrap_or_default(),
+                learn_order: r
+                    .get::<_, Option<String>>(6)?
+                    .as_deref()
+                    .and_then(parse_learn_order),
             })
         })
         .map_err(|e| e.to_string())?;
     rows.collect::<rusqlite::Result<Vec<_>>>()
         .map_err(|e| e.to_string())
+}
+
+fn parse_learn_order(raw: &str) -> Option<LearnOrder> {
+    match raw {
+        "created" => Some(LearnOrder::Created),
+        "term" => Some(LearnOrder::Term),
+        "random" => Some(LearnOrder::Random),
+        _ => None,
+    }
+}
+
+pub fn learn_order_text(order: LearnOrder) -> &'static str {
+    match order {
+        LearnOrder::Created => "created",
+        LearnOrder::Term => "term",
+        LearnOrder::Random => "random",
+    }
+}
+
+/// 词书自己定的背词顺序；没定（null）就由调用方回落到全局设置
+pub fn list_learn_order(conn: &Connection, list_id: Option<i64>) -> Option<LearnOrder> {
+    let id = list_id?;
+    conn.query_row("select learn_order from lists where id = ?1", [id], |r| {
+        r.get::<_, Option<String>>(0)
+    })
+    .optional()
+    .ok()
+    .flatten()
+    .flatten()
+    .as_deref()
+    .and_then(parse_learn_order)
+}
+
+/// None = 恢复跟随全局
+pub fn set_list_order(conn: &Connection, id: i64, order: Option<LearnOrder>) -> Result<(), String> {
+    conn.execute(
+        "update lists set learn_order = ?1 where id = ?2",
+        params![order.map(learn_order_text), id],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 pub fn create_list(conn: &Connection, name: &str, remark: &str) -> Result<i64, String> {
@@ -130,6 +178,19 @@ pub fn delete_list(conn: &Connection, id: i64) -> Result<i64, String> {
     conn.execute("delete from lists where id = ?1", [id])
         .map_err(|e| e.to_string())?;
     Ok(count)
+}
+
+/// 把一本词书的学习进度清空：复习记录、到期时间、错误次数全部归零，词回到「未学」。
+/// 只动 word_states 和中断的学习快照，错词本和轮次历史保留。
+pub fn reset_progress(conn: &Connection, list_id: i64) -> Result<i64, String> {
+    let removed = conn
+        .execute(
+            "delete from word_states where word_id in (select id from words where list_id = ?1)",
+            [list_id],
+        )
+        .map_err(|e| e.to_string())?;
+    let _ = conn.execute("delete from learn_progress", []);
+    Ok(removed as i64)
 }
 
 pub fn list_units(conn: &Connection, list_id: Option<i64>) -> Result<Vec<UnitInfo>, String> {
@@ -341,6 +402,13 @@ pub fn list_words(conn: &Connection, q: &WordQuery) -> Result<(Vec<WordRow>, i64
             );
             args.push(MASTERED_FROM_MINUTES.into());
         }
+        // 还没有复习记录 = 没学过
+        Some("fresh") => where_parts.push("s.word_id is null".into()),
+        // 间隔拉到 7 天以上 = 已掌握，列表里当「简单词」看
+        Some("mastered") => {
+            where_parts.push("coalesce(s.interval_minutes, 0) >= ?".into());
+            args.push(MASTERED_FROM_MINUTES.into());
+        }
         _ => {}
     }
     let clause = if where_parts.is_empty() {
@@ -362,6 +430,10 @@ pub fn list_words(conn: &Connection, q: &WordQuery) -> Result<(Vec<WordRow>, i64
             }
             Some("dueToday") | Some("reviewing") => {
                 "coalesce(s.due_at, 0) asc, w.id asc".to_string()
+            }
+            Some("fresh") => "w.id asc".to_string(),
+            Some("mastered") => {
+                "coalesce(s.last_reviewed_at, 0) desc, w.id asc".to_string()
             }
             Some("studiedToday") => "coalesce(s.last_reviewed_at, 0) desc, w.id asc".to_string(),
             Some("wrongReview") => {

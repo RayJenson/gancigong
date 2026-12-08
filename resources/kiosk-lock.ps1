@@ -100,8 +100,8 @@ namespace GanciKiosk
                     bool ctrl = Down(VK_CONTROL);
                     bool alt = Down(VK_MENU);
 
-                    // Escape hatch is detected here, not in the app: if Electron is dead the
-                    // user still gets out. Returning Zero swallows the combo itself.
+                    // Escape hatch is detected here, not in the app: if the host process is
+                    // dead the user still gets out. Returning Zero swallows the combo itself.
                     if (vk == VK_ESCAPE && ctrl && alt)
                     {
                         EscapeRequested = true;

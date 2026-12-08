@@ -6,6 +6,7 @@ import { VolumeHighOutline } from '@vicons/ionicons5'
 import { useAppStore } from '@renderer/stores/app'
 import { useSkin } from '@renderer/lib/skin'
 import { playError, playKey } from '@renderer/lib/typing-sound'
+import { speakWord } from '@renderer/lib/tts'
 import SkinPicker from '@renderer/components/SkinPicker.vue'
 import WordSkinShell from '@renderer/components/WordSkinShell.vue'
 import VsCodeSkinShell from '@renderer/components/VsCodeSkinShell.vue'
@@ -159,16 +160,8 @@ function clearTimers(): void {
 }
 
 function speak(term: string, manual = false): void {
-  if ((!manual && !store.settings.ttsEnabled) || !term || !('speechSynthesis' in window)) return
-  try {
-    const utterance = new SpeechSynthesisUtterance(term)
-    utterance.lang = 'en-US'
-    utterance.rate = 0.92
-    window.speechSynthesis.cancel()
-    window.speechSynthesis.speak(utterance)
-  } catch {
-    /* 系统没装英文语音包时静默跳过 */
-  }
+  if ((!manual && !store.settings.ttsEnabled) || !term) return
+  void speakWord(term)
 }
 
 function resetTypingState(): void {

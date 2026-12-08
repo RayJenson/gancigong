@@ -14,6 +14,9 @@ mod settings;
 mod state;
 mod theme;
 mod tray;
+mod tts;
+mod tts_drm;
+mod updater;
 mod util;
 mod words;
 
@@ -27,6 +30,41 @@ use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 pub static RUNNING: AtomicBool = AtomicBool::new(true);
+
+/// 默认的 WebView2 启动参数（不含禁代理那条，见 [`webview_args`]）
+const BASE_WEBVIEW_ARGS: &str =
+    "--disable-gpu --enable-low-end-device-mode --js-flags=--max-old-space-size=128";
+
+/// 关掉 WebView2 代理的开关。单独拎出来是为了让回归测试能断言它没被误删。
+pub const NO_PROXY_ARG: &str = "--no-proxy-server";
+
+/// 算出最终要下发的 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`。
+///
+/// 必须保证结果里有 [`NO_PROXY_ARG`]，原因见 [`run`] 里的注释：
+/// 开着系统代理时 Chromium 会把 `ipc.localhost` 交给代理，绕过 Tauri 的自定义协议
+/// 处理器，最终落到本机 80 端口（常是 IIS）返回一堆没有 CORS 头的 HTML。
+pub fn webview_args(existing: Option<&str>) -> String {
+    match existing {
+        // 外部已配了参数：保留它们的，只补上缺失的禁代理开关
+        Some(s) if !s.contains(NO_PROXY_ARG) => format!("{} {}", s.trim(), NO_PROXY_ARG),
+        Some(s) => s.to_string(),
+        None => format!("{BASE_WEBVIEW_ARGS} {NO_PROXY_ARG}"),
+    }
+}
+
+/// 装上 ring 作为全局 TLS provider。
+///
+/// 只在「还没装过」时才装：重复调用会返回 Err，这里忽略即可——
+/// 也方便并行测试和热重载路径反复走这个函数。
+pub fn install_crypto_provider() {
+    // ring 的 provider 不带 post-quantum 算法，rustls 因此标了 deprecated。
+    // 对本地语音合成这种场景，PQ 没有实际意义，用它换掉 aws-lc-rs 的编译体积是划算的。
+    #[allow(deprecated)]
+    {
+        // Err 表示已经有别的代码先装过了，不是错误
+        let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
+    }
+}
 
 fn boxed_error(message: String) -> Box<dyn std::error::Error> {
     Box::new(std::io::Error::new(std::io::ErrorKind::Other, message))
@@ -51,13 +89,30 @@ pub fn refresh_tray_tooltip(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // 显式选 TLS provider，必须早于任何建连。
+    // rustls 0.23 只要发现 aws-lc-rs 和 ring **同时**启用，就无法自动决定用谁，
+    // 首次握手时 panic（「Could not automatically determine the process-level CryptoProvider」）。
+    // 那个 panic 发生在 tokio worker 线程里，主线程看不到，表现成 TTS / 检查更新静默失效。
+    // Cargo.toml 里已经把 tokio-rustls 的默认特性（含 aws_lc_rs）关掉、统一走 ring，
+    // 这里再显式装一次是双保险：以后谁再加依赖把 aws-lc-rs 拖进来，也不会重新踩这个坑。
+    install_crypto_provider();
+
     // 全局下发 WebView2 参数：逐窗口设置 additionalBrowserArgs 会让第二窗口建 WebView2 失败（0x8007139F）
-    if std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_none() {
-        std::env::set_var(
-            "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-            "--disable-gpu --enable-low-end-device-mode --js-flags=--max-old-space-size=128",
-        );
-    }
+    //
+    // 必须关掉 WebView2 的代理（--no-proxy-server）：
+    // 前端零网络请求（所有出网都在 Rust 侧 reqwest / tokio-tungstenite），WebView2 本身不需要代理。
+    // 但系统代理开着时，Chromium 会把 http://ipc.localhost / http://tauri.localhost 这些
+    // Tauri 内部伪域名当成普通 HTTP 请求交给代理，从而绕过 Tauri 注册的自定义协议处理器——
+    // 请求真的发到 127.0.0.1:80（常被 IIS / HTTP.sys 或加速工具占用），返回的 HTML 没有
+    // Access-Control-Allow-Origin，于是报「IPC custom protocol failed」并把后续 IPC 全部降级到
+    // postMessage（表现为 tts_speak 等命令失败）。
+    // 注意：系统代理绕过列表里写的是 `localhost`，它**不匹配** `ipc.localhost`（带点，是独立主机名），
+    // 所以靠改系统代理绕过设置治不了，只能在 WebView2 这层关掉。
+    let existing = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").ok();
+    std::env::set_var(
+        "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+        webview_args(existing.as_deref()),
+    );
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             review_windows::show_main(app);
@@ -153,6 +208,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             ipc::settings_all,
             ipc::settings_set,
+            tts::tts_speak,
+            tts::tts_voices,
             ipc::theme_state,
             ipc::theme_background_pick,
             ipc::theme_background_clear,
@@ -160,6 +217,8 @@ pub fn run() {
             ipc::lists_create,
             ipc::lists_rename,
             ipc::lists_delete,
+            ipc::lists_reset_progress,
+            ipc::lists_set_order,
             ipc::units_list,
             ipc::units_create,
             ipc::units_rename,
@@ -173,7 +232,10 @@ pub fn run() {
             ipc::words_import,
             ipc::words_export,
             ipc::open_data_dir,
+            ipc::update_check,
+            ipc::open_external,
             ipc::dict_lookup,
+            ipc::dict_search,
             ipc::learn_pause,
             ipc::learn_resume,
             ipc::learn_start,
@@ -216,4 +278,68 @@ pub fn run() {
             }
             _ => {}
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{webview_args, NO_PROXY_ARG, BASE_WEBVIEW_ARGS};
+
+    /// rustls 只允许**一个** TLS provider。tokio-rustls 0.26 的 default 里含 aws_lc_rs，
+    /// 而 reqwest 的 rustls-tls 走 ring；两个同时启用会让 rustls 在首次握手时 panic：
+    /// 「Could not automatically determine the process-level CryptoProvider」。
+    /// 那个 panic 在 tokio worker 线程里，主程序不崩，只是 TTS / 检查更新静默失效，很难查。
+    /// 这条守卫直接锁 Cargo.toml，防止有人把 `default-features = false` 删掉。
+    #[test]
+    fn tokio_rustls_must_not_pull_aws_lc_rs() {
+        let cargo = include_str!("../Cargo.toml");
+        let line = cargo
+            .lines()
+            .find(|l| l.trim_start().starts_with("tokio-rustls"))
+            .expect("Cargo.toml 里找不到 tokio-rustls 依赖");
+        assert!(
+            line.contains("default-features = false"),
+            "tokio-rustls 必须关掉默认特性（否则拖进 aws-lc-rs）：{line}"
+        );
+        assert!(
+            line.contains("\"ring\""),
+            "tokio-rustls 必须显式启用 ring：{line}"
+        );
+    }
+
+    #[test]
+    fn install_crypto_provider_is_idempotent() {
+        // 装两次不该 panic（第二次返回 Err，被忽略）
+        super::install_crypto_provider();
+        super::install_crypto_provider();
+    }
+
+    #[test]
+    fn adds_no_proxy_when_env_absent() {
+        let a = webview_args(None);
+        assert!(a.contains(NO_PROXY_ARG), "缺省参数必须自带禁代理：{a}");
+        assert!(a.contains("--disable-gpu"), "原来的参数不能丢：{a}");
+    }
+
+    #[test]
+    fn appends_no_proxy_to_existing_args() {
+        let a = webview_args(Some("--disable-gpu"));
+        assert!(a.contains(NO_PROXY_ARG), "外部参数缺禁代理时要补上：{a}");
+        assert!(a.starts_with("--disable-gpu"), "外部参数要保留且在前：{a}");
+    }
+
+    #[test]
+    fn does_not_duplicate_when_already_present() {
+        let a = webview_args(Some("--disable-gpu --no-proxy-server"));
+        assert_eq!(a.matches(NO_PROXY_ARG).count(), 1, "不能重复追加：{a}");
+    }
+
+    /// 这条是给未来的自己看的：删掉 --no-proxy-server 会让 Edge TTS / 检查更新
+    /// 这些 IPC 在开了系统代理的机器上整体失效（浏览器报 IPC custom protocol failed）。
+    #[test]
+    fn base_args_alone_are_not_enough() {
+        assert!(
+            !BASE_WEBVIEW_ARGS.contains(NO_PROXY_ARG),
+            "BASE_WEBVIEW_ARGS 不该包含禁代理，最终参数由 webview_args 拼"
+        );
+    }
 }

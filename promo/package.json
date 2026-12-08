@@ -1,0 +1,21 @@
+{
+  "name": "gancigong-promo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "shoot": "node shoot.mjs",
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts Promo out/promo.mp4 --codec h264 --crf 17"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.548",
+    "@remotion/motion-blur": "^4.0.548",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "puppeteer-core": "^26.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.548",
+    "typescript": "^7.0.2"
+  }
+}

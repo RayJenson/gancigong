@@ -160,6 +160,41 @@ pub fn lists_delete(app: AppHandle, state: State<'_, AppState>, id: i64) -> Resu
     Ok(removed)
 }
 
+/// 设置某本词书的背词顺序；order = None 表示跟随全局设置
+#[tauri::command]
+pub fn lists_set_order(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: i64,
+    order: Option<String>,
+) -> Result<bool, String> {
+    let parsed = match order.as_deref() {
+        None | Some("") | Some("inherit") => None,
+        Some("created") => Some(LearnOrder::Created),
+        Some("term") => Some(LearnOrder::Term),
+        Some("random") => Some(LearnOrder::Random),
+        Some(other) => return Err(format!("未知的背词顺序：{other}")),
+    };
+    {
+        let conn = lock(&state.db);
+        words::set_list_order(&conn, id, parsed)?;
+    }
+    flow::notify_data_changed(&app);
+    Ok(true)
+}
+
+/// 重置整本词书的学习进度；返回被清掉的复习记录条数
+#[tauri::command]
+pub fn lists_reset_progress(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<i64, String> {
+    let removed = {
+        let conn = lock(&state.db);
+        words::reset_progress(&conn, id)?
+    };
+    scheduler::sync_word_availability(&state);
+    flow::notify_data_changed(&app);
+    Ok(removed)
+}
+
 #[tauri::command(rename_all = "camelCase")]
 pub fn units_list(state: State<'_, AppState>, list_id: Option<i64>) -> Result<Vec<UnitInfo>, String> {
     let conn = lock(&state.db);
@@ -373,9 +408,48 @@ pub fn open_data_dir(app: AppHandle, state: State<'_, AppState>) -> Result<Strin
     Ok(dir.to_string_lossy().to_string())
 }
 
+/// 手动检查更新：跑完把时间戳记进设置，关于页的「上次检查」才有得显示
+#[tauri::command]
+pub async fn update_check(app: AppHandle, state: State<'_, AppState>) -> Result<UpdateInfo, String> {
+    // 传空串 = 交给 reqwest 自动走系统代理（Clash 的「系统代理」模式），
+    // 刻意不读 tts_proxy：那个字段是给有道语音用的，语义不同
+    let info = crate::updater::check("").await?;
+    // 查成功才动设置；失败时保留上一次的时间戳，不至于变成「从没查过」
+    let next = settings::merge(
+        &state.settings(),
+        &serde_json::json!({ "updateCheckedAt": info.checked_at }),
+    );
+    {
+        let conn = lock(&state.db);
+        settings::save(&conn, &next);
+    }
+    *lock(&state.settings) = next;
+    flow::notify_data_changed(&app);
+    Ok(info)
+}
+
+/// 打开 Release 页面或仓库主页，URL 由后端白名单校验
+#[tauri::command]
+pub fn open_external(app: AppHandle, url: String) -> Result<(), String> {
+    crate::updater::ensure_allowed(&url)?;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| format!("打开浏览器失败：{e}"))
+}
+
 #[tauri::command]
 pub fn dict_lookup(state: State<'_, AppState>, term: String) -> Result<Option<LookupHit>, String> {
     Ok(state.dict().lookup(&term))
+}
+
+#[tauri::command]
+pub fn dict_search(
+    state: State<'_, AppState>,
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<DictHit>, String> {
+    let take = limit.unwrap_or(8).clamp(1, 20);
+    Ok(state.dict().search(&query, take))
 }
 
 const LEARN_BATCH: i64 = 10;
@@ -422,7 +496,13 @@ pub fn learn_start(
         if batch <= 0 {
             Vec::new()
         } else {
-            rounds::learn_cards(&conn, state.dict(), batch, settings.active_list_id)
+            rounds::learn_cards(
+                &conn,
+                state.dict(),
+                batch,
+                settings.active_list_id,
+                settings.learn_order,
+            )
         }
     };
     Ok(LearnRound {

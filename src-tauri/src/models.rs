@@ -20,6 +20,15 @@ pub enum PracticeMode {
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[serde(rename_all = "lowercase")]
+pub enum LearnOrder {
+    #[default]
+    Created,
+    Term,
+    Random,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
 pub enum LockLevel {
     #[default]
     App,
@@ -39,6 +48,7 @@ pub enum ThemeMode {
 #[serde(rename_all = "lowercase")]
 pub enum ThemeAccent {
     #[default]
+    Blue,
     Pine,
     Ocean,
     Sakura,
@@ -64,11 +74,19 @@ pub struct Settings {
     pub daily_new_words: i64,
     pub mode: ReviewMode,
     pub practice_mode: PracticeMode,
+    /// 取新词的顺序
+    pub learn_order: LearnOrder,
     pub lock_level: LockLevel,
     pub lock_all_displays: bool,
     pub delay_quota_per_day: i64,
     pub delay_minutes: i64,
     pub tts_enabled: bool,
+    /// Edge TTS 发音人 id，空串 = 用默认音色
+    pub tts_voice: String,
+    /// 发音引擎：edge / youdao / system
+    pub tts_engine: crate::tts::TtsEngine,
+    /// TTS 专用代理（http://127.0.0.1:7890），空串 = 直连
+    pub tts_proxy: String,
     pub autostart: bool,
     pub active_list_id: Option<i64>,
     pub theme_mode: ThemeMode,
@@ -82,6 +100,10 @@ pub struct Settings {
     /// 悬浮球上次的位置（逻辑像素），None = 使用默认位置
     pub float_x: Option<i64>,
     pub float_y: Option<i64>,
+    /// 启动时自动向 GitHub Releases 查一次有没有新版本
+    pub update_auto_check: bool,
+    /// 上次成功检查更新的时间（毫秒时间戳），None = 从没查过
+    pub update_checked_at: Option<i64>,
 }
 
 impl Default for Settings {
@@ -97,20 +119,26 @@ impl Default for Settings {
             daily_new_words: 10,
             mode: ReviewMode::Gentle,
             practice_mode: PracticeMode::Auto,
+            learn_order: LearnOrder::Created,
             lock_level: LockLevel::App,
             lock_all_displays: true,
             delay_quota_per_day: 3,
             delay_minutes: 10,
             tts_enabled: true,
+            tts_voice: crate::tts::default_voice().to_string(),
+            tts_engine: crate::tts::TtsEngine::Edge,
+            tts_proxy: String::new(),
             autostart: false,
             active_list_id: None,
             theme_mode: ThemeMode::System,
-            theme_accent: ThemeAccent::Pine,
+            theme_accent: ThemeAccent::Blue,
             theme_background: String::new(),
             theme_scrim: 60,
             float_ball: true,
             float_x: None,
             float_y: None,
+            update_auto_check: true,
+            update_checked_at: None,
         }
     }
 }
@@ -131,7 +159,7 @@ fn flag(v: &Value, key: &str, def: bool) -> bool {
 }
 
 impl Settings {
-    /// 与 Electron 端 sanitize 同规则：非法/越界值回退默认
+    /// 与旧版 sanitize 同规则：非法/越界值回退默认
     pub fn from_value(v: &Value) -> Self {
         let d = Settings::default();
         let mut windows = Vec::new();
@@ -183,6 +211,12 @@ impl Settings {
                 "auto" => PracticeMode::Auto,
                 _ => d.practice_mode,
             },
+            learn_order: match text(v, "learnOrder", "created") {
+                "term" => LearnOrder::Term,
+                "random" => LearnOrder::Random,
+                "created" => LearnOrder::Created,
+                _ => d.learn_order,
+            },
             lock_level: match text(v, "lockLevel", "app") {
                 "kiosk" => LockLevel::Kiosk,
                 "app" => LockLevel::App,
@@ -192,6 +226,21 @@ impl Settings {
             delay_quota_per_day: num(v, "delayQuotaPerDay", 0, 20, d.delay_quota_per_day),
             delay_minutes: num(v, "delayMinutes", 1, 120, d.delay_minutes),
             tts_enabled: flag(v, "ttsEnabled", d.tts_enabled),
+            tts_voice: {
+                let id = text(v, "ttsVoice", "");
+                if crate::tts::is_known_voice(id) {
+                    id.to_string()
+                } else {
+                    d.tts_voice.clone()
+                }
+            },
+            tts_engine: match text(v, "ttsEngine", "edge") {
+                "youdao" => crate::tts::TtsEngine::Youdao,
+                "system" => crate::tts::TtsEngine::System,
+                "edge" => crate::tts::TtsEngine::Edge,
+                _ => d.tts_engine,
+            },
+            tts_proxy: safe_proxy(text(v, "ttsProxy", "")),
             autostart: flag(v, "autostart", d.autostart),
             active_list_id: active_list,
             theme_mode: match text(v, "themeMode", "system") {
@@ -200,7 +249,8 @@ impl Settings {
                 "system" => ThemeMode::System,
                 _ => d.theme_mode,
             },
-            theme_accent: match text(v, "themeAccent", "pine") {
+            theme_accent: match text(v, "themeAccent", "blue") {
+                "blue" => ThemeAccent::Blue,
                 "ocean" => ThemeAccent::Ocean,
                 "sakura" => ThemeAccent::Sakura,
                 "violet" => ThemeAccent::Violet,
@@ -214,6 +264,8 @@ impl Settings {
             float_ball: flag(v, "floatBall", d.float_ball),
             float_x: opt_coord(v, "floatX"),
             float_y: opt_coord(v, "floatY"),
+            update_auto_check: flag(v, "updateAutoCheck", d.update_auto_check),
+            update_checked_at: opt_ts(v, "updateCheckedAt"),
         }
     }
 }
@@ -224,6 +276,15 @@ fn opt_coord(v: &Value, key: &str) -> Option<i64> {
         .and_then(|x| x.as_f64())
         .filter(|f| f.is_finite())
         .map(|f| (f.round() as i64).clamp(-100_000, 100_000))
+}
+
+/// 毫秒时间戳：只接受合理的正数，异常值当作「没查过」
+fn opt_ts(v: &Value, key: &str) -> Option<i64> {
+    v.get(key)
+        .and_then(|x| x.as_f64())
+        .filter(|f| f.is_finite())
+        .map(|f| f.round() as i64)
+        .filter(|n| *n > 0)
 }
 
 /// 只接受纯文件名，防止渲染层传入路径穿越
@@ -239,6 +300,15 @@ fn safe_file_name(name: &str) -> String {
     } else {
         String::new()
     }
+}
+
+/// 代理地址：只留可见 ASCII、去掉空白，防止把奇怪的东西塞进请求头
+fn safe_proxy(raw: &str) -> String {
+    raw.trim()
+        .chars()
+        .filter(|c| c.is_ascii_graphic())
+        .take(200)
+        .collect()
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -388,6 +458,8 @@ pub struct ListInfo {
     pub word_count: i64,
     pub due_count: i64,
     pub unit_count: i64,
+    /// 这本词书专属的背词顺序；None = 跟随全局设置
+    pub learn_order: Option<LearnOrder>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -503,6 +575,23 @@ pub struct SettingsBundle {
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    /// 当前运行的版本，来自 CARGO_PKG_VERSION
+    pub current_version: String,
+    /// GitHub 上最新的 tag，None = 仓库还没有发布过 Release
+    pub latest_version: Option<String>,
+    pub has_update: bool,
+    pub release_url: Option<String>,
+    pub release_name: Option<String>,
+    /// Release 正文（Markdown 原文）
+    pub notes: String,
+    pub published_at: Option<String>,
+    /// 本次检查的时刻（毫秒）
+    pub checked_at: i64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
 pub struct ThemeState {
     pub mode: ThemeMode,
     pub accent: ThemeAccent,
@@ -597,6 +686,15 @@ pub struct LookupHit {
     pub meaning: String,
     pub tags: Vec<String>,
     pub forms: Vec<FormItem>,
+    pub matched_via: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct DictHit {
+    pub term: String,
+    pub phonetic: String,
+    pub meaning: String,
     pub matched_via: Option<String>,
 }
 

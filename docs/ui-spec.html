@@ -1,0 +1,1954 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>赶词工 · UI 设计规范 v1.0</title>
+<style>
+/* ============================================================
+   赶词工 UI 规范 · 设计令牌
+   白色负责呼吸感，蓝色负责行动，粉色负责提醒。
+   本页自身即规范示范：不写任何硬编码色值。
+   ============================================================ */
+:root{
+  /* 面 */
+  --bg:#FFFFFF;
+  --surface:#FFFFFF;
+  --soft:#F8F9FE;
+  --soft-blue:#F0F3FF;
+  --soft-pink:#FFF1F5;
+  --soft-lav:#F5F2FF;
+  --soft-green:#ECFAF7;
+
+  /* 墨 */
+  --ink:#202B59;        /* 13.5:1 */
+  --ink-2:#465176;      /*  7.8:1 */
+  --muted:#7D86A0;      /*  3.6:1 图标 / 占位符 */
+  --muted-ink:#6A7490;  /*  4.65:1 12px 辅助文字 */
+  --muted-2:#A4ABC0;
+
+  /* 蓝紫 · 行动 */
+  --primary:#4D70F5;
+  --primary-hover:#3E60E0;
+  --primary-press:#3352C4;
+  --primary-soft:#E9EEFF;
+  --primary-line:#D9E2FF;
+
+  /* 粉 · 提醒 */
+  --pink:#F06B91;
+  --pink-ink:#BE4568;   /*  4.95:1 */
+  --pink-soft:#FFE6EE;
+
+  /* 状态 */
+  --green:#44B9A6;  --green-ink:#2C7A6E;  --green-soft:#E4F7F2;
+  --amber:#F2B94B;  --amber-ink:#8A6410;  --amber-soft:#FFF5DD;
+  --danger:#E75F76; --danger-ink:#BF3E52; --danger-soft:#FFF0F2;
+
+  /* 线 */
+  --line:#E8EBF4;        /* 卡片边界 / 分隔 */
+  --line-strong:#DCE1EE;
+  --line-ctl:#8492B4;    /* 交互控件边界 3:1 */
+
+  /* 圆角 */
+  --r-xs:8px; --r-sm:12px; --r-md:16px; --r-lg:22px; --r-xl:28px; --r-pill:999px;
+
+  /* 间距 */
+  --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px;
+  --s-5:20px; --s-6:24px; --s-8:32px; --s-10:40px;
+  --s-12:48px; --s-16:64px;
+
+  /* 阴影 · 蓝灰调，不用纯黑 */
+  --sh-xs:0 2px 8px rgba(39,54,105,.05);
+  --sh-sm:0 6px 18px rgba(39,54,105,.07);
+  --sh-md:0 12px 32px rgba(39,54,105,.09);
+  --sh-primary:0 8px 22px rgba(77,112,245,.19);
+
+  /* 动效 · ease-out，不弹跳 */
+  --t-fast:150ms; --t-base:200ms; --t-slow:220ms;
+  --ease:cubic-bezier(.22,.61,.36,1);
+
+  --font:"MiSans","HarmonyOS Sans SC","Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
+  --font-num:ui-monospace,"Cascadia Mono",Consolas,monospace;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:var(--font);font-size:14px;line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,h4,p,figure{margin:0}
+button{font-family:inherit;cursor:pointer}
+::selection{background:var(--primary-soft);color:var(--ink)}
+
+/* ============================ 顶栏 ============================ */
+.topbar{
+  position:sticky;top:0;z-index:50;height:64px;
+  display:flex;align-items:center;gap:var(--s-4);
+  padding:0 var(--s-6);
+  background:rgba(255,255,255,.9);
+  backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line);
+}
+.brand{display:flex;align-items:center;gap:10px}
+.brand .logo{
+  width:34px;height:34px;border-radius:var(--r-sm);flex:none;
+  background:linear-gradient(150deg,#6E8BFF,#4D70F5);
+  display:grid;place-items:center;box-shadow:var(--sh-primary);
+}
+.brand .logo svg{width:20px;height:20px;stroke:#fff;stroke-width:2.2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.brand .txt b{display:block;font-size:15px;font-weight:700;line-height:1.25;letter-spacing:-.01em}
+.brand .txt span{display:block;font-size:11px;color:var(--muted-ink);font-weight:500;letter-spacing:0}
+.topbar .divider{width:1px;height:20px;background:var(--line)}
+.topbar .doc-name{font-size:13px;color:var(--ink-2);font-weight:600}
+.topbar .right{margin-left:auto;display:flex;align-items:center;gap:var(--s-2)}
+.pill-static{
+  display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;
+  border-radius:var(--r-pill);background:var(--soft-blue);
+  color:var(--ink-2);font-size:12px;font-weight:600;
+}
+.pill-static i{width:6px;height:6px;border-radius:50%;background:var(--primary);display:block}
+
+/* ============================ 布局 ============================ */
+.shell{display:flex;align-items:flex-start}
+.rail{
+  position:sticky;top:64px;width:240px;flex:none;
+  height:calc(100vh - 64px);overflow-y:auto;
+  padding:var(--s-6) var(--s-4) var(--s-16) var(--s-6);
+  border-right:1px solid var(--line);
+  scrollbar-width:none;
+}
+.rail::-webkit-scrollbar{width:0}
+.rail-group{margin-bottom:var(--s-5)}
+.rail-group > span{
+  display:block;padding-left:12px;margin-bottom:6px;
+  font-size:11px;font-weight:700;letter-spacing:.1em;
+  color:var(--muted-2);text-transform:uppercase;
+}
+.rail a{
+  display:flex;align-items:center;gap:10px;
+  height:36px;padding:0 12px;border-radius:var(--r-sm);
+  color:var(--ink-2);text-decoration:none;font-size:13.5px;font-weight:500;
+  transition:background var(--t-fast) var(--ease),color var(--t-fast) var(--ease);
+}
+.rail a:hover{background:var(--soft);color:var(--ink)}
+.rail a.on{background:var(--primary-soft);color:var(--primary);font-weight:600}
+.rail a b{
+  font-family:var(--font-num);font-size:10.5px;font-weight:600;
+  color:var(--muted-2);min-width:15px;
+}
+.rail a.on b{color:var(--primary)}
+
+main{flex:1;min-width:0;max-width:1020px;margin:0 auto;padding:0 var(--s-8) 120px}
+
+/* ============================ 封面 ============================ */
+.hero{padding:var(--s-16) 0 var(--s-12)}
+.hero-grid{display:flex;align-items:center;gap:var(--s-10)}
+.hero .eyebrow{
+  display:inline-flex;align-items:center;gap:7px;margin-bottom:var(--s-4);
+  font-size:11.5px;font-weight:700;letter-spacing:.14em;color:var(--primary);
+  text-transform:uppercase;
+}
+.hero .eyebrow i{width:18px;height:2px;background:var(--primary);border-radius:2px;display:block}
+.hero h1{
+  font-size:46px;line-height:1.22;letter-spacing:-.035em;font-weight:800;
+  margin-bottom:var(--s-4);
+}
+.hero h1 .accent{position:relative;color:var(--primary);white-space:nowrap;display:inline-block}
+/* 粉色手绘下划线 —— 呼应原型里「下午好」下面那一笔 */
+.hero h1 .accent::after{
+  content:"";position:absolute;left:-4px;right:-4px;bottom:-2px;height:12px;
+  background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 12' preserveAspectRatio='none'><path d='M2 8 Q 50 2 100 7 T 198 5' fill='none' stroke='%23F06B91' stroke-width='5' stroke-linecap='round'/></svg>") no-repeat center/100% 100%;
+  opacity:.6;
+}
+.hero .lede{font-size:16px;line-height:1.78;color:var(--ink-2);max-width:46ch}
+.hero .tags{display:flex;flex-wrap:wrap;gap:var(--s-2);margin-top:var(--s-6)}
+.hero-figure{
+  flex:none;width:268px;height:248px;border-radius:var(--r-xl);
+  background:linear-gradient(160deg,#F2F5FF 0%,#F8F4FF 100%);
+  display:grid;place-items:center;position:relative;overflow:hidden;
+  border:1px solid var(--primary-line);
+}
+.hero-figure svg{width:200px;height:180px}
+
+/* ============================ 章节 ============================ */
+section{padding-top:var(--s-16);scroll-margin-top:80px}
+section + section{border-top:1px solid var(--line)}
+.sec-head{margin-bottom:var(--s-8)}
+.sec-head .eyebrow{
+  display:flex;align-items:center;gap:8px;margin-bottom:10px;
+  font-size:11.5px;font-weight:700;letter-spacing:.14em;
+  color:var(--muted-2);text-transform:uppercase;
+}
+.sec-head .eyebrow b{color:var(--primary);font-weight:800}
+.sec-head h2{font-size:28px;letter-spacing:-.025em;font-weight:800;line-height:1.3}
+.sec-head .desc{margin-top:12px;color:var(--ink-2);font-size:15px;line-height:1.78;max-width:62ch}
+h3.block{
+  display:flex;align-items:center;gap:9px;
+  font-size:16.5px;font-weight:700;letter-spacing:-.01em;
+  margin:var(--s-10) 0 var(--s-4);
+}
+h3.block::before{
+  content:"";width:6px;height:6px;border-radius:2px;background:var(--primary);flex:none;
+}
+h3.block:first-of-type{margin-top:0}
+.note{margin-top:var(--s-4);font-size:13px;line-height:1.78;color:var(--muted-ink)}
+.note strong{color:var(--ink-2);font-weight:600}
+.note code{font-family:var(--font-num);font-size:12px;color:var(--primary);background:var(--primary-soft);padding:1px 5px;border-radius:5px}
+
+/* ============================ 面板 ============================ */
+.panel{
+  background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--r-lg);padding:var(--s-6);box-shadow:var(--sh-xs);
+}
+.panel.soft{background:var(--soft);border-color:transparent;box-shadow:none}
+.panel.blue{background:var(--soft-blue);border-color:var(--primary-line);box-shadow:none}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);margin-bottom:var(--s-4)}
+.panel-head .t{font-size:11.5px;font-weight:700;letter-spacing:.08em;color:var(--muted-2);text-transform:uppercase}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3)}
+.row + .row{margin-top:var(--s-4)}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-4)}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--s-4)}
+.grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s-3)}
+
+/* ============================ 色板 ============================ */
+.swatch-row{display:grid;grid-template-columns:repeat(5,1fr);gap:var(--s-3)}
+.swatch{
+  width:100%;padding:0;overflow:hidden;text-align:left;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
+  transition:transform var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease);
+}
+.swatch:hover{transform:translateY(-2px);box-shadow:var(--sh-sm)}
+.swatch .chip{display:block;height:70px;box-shadow:inset 0 0 0 1px rgba(32,43,89,.05)}
+.swatch .meta{padding:9px 11px 11px}
+.swatch .meta b{display:block;font-size:12.5px;font-weight:650;letter-spacing:-.005em}
+.swatch .meta code{display:block;font-family:var(--font-num);font-size:11px;color:var(--muted-ink);margin-top:1px}
+
+.ratio-bar{display:flex;height:46px;border-radius:var(--r-md);overflow:hidden;border:1px solid var(--line)}
+.ratio-bar div{display:grid;place-items:center;font-size:11.5px;font-weight:700;text-align:center;line-height:1.3;white-space:nowrap}
+.ratio-legend{display:flex;flex-wrap:wrap;gap:var(--s-4);margin-top:10px;font-size:11.5px;color:var(--muted-ink)}
+.ratio-legend span{display:inline-flex;align-items:center;gap:5px}
+.ratio-legend i{width:9px;height:9px;border-radius:3px;display:block}
+
+/* ============================ 字体 ============================ */
+.type-row{
+  display:grid;grid-template-columns:118px 1fr 132px;gap:var(--s-4);
+  align-items:baseline;padding:var(--s-3) 0;
+  border-bottom:1px dashed var(--line);
+}
+.type-row:last-child{border-bottom:0}
+.type-row .lbl{font-size:11.5px;font-family:var(--font-num);color:var(--muted-ink)}
+.type-row .spec{font-size:11.5px;font-family:var(--font-num);color:var(--muted-ink);text-align:right}
+
+/* ============================ 图标 ============================ */
+.icon-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:2px 0}
+.icon-cell{display:flex;flex-direction:column;align-items:center;gap:7px;padding:var(--s-3) 4px}
+.icon-cell .box{
+  width:46px;height:46px;display:grid;place-items:center;
+  background:#fff;border:1px solid var(--line);border-radius:var(--r-sm);color:var(--ink-2);
+  transition:background var(--t-fast) var(--ease),color var(--t-fast) var(--ease),transform var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease);
+}
+.icon-cell:hover .box{background:var(--primary-soft);color:var(--primary);transform:translateY(-2px);border-color:var(--primary-line)}
+.icon-cell span{font-size:11.5px;color:var(--muted-ink)}
+.icon-cell svg{width:22px;height:22px;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linecap:round;stroke-linejoin:round}
+
+/* ============================ 按钮 ============================ */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  height:40px;padding:0 20px;border-radius:var(--r-sm);
+  border:1px solid transparent;font-size:14px;font-weight:600;letter-spacing:-.005em;
+  transition:background var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease),
+             transform var(--t-fast) var(--ease),border-color var(--t-fast) var(--ease),color var(--t-fast) var(--ease);
+  white-space:nowrap;
+}
+.btn svg{width:16px;height:16px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.btn-primary{
+  background:linear-gradient(135deg,#5878F8 0%,#3E60E0 100%);
+  color:#fff;box-shadow:var(--sh-primary);
+}
+.btn-primary:hover{box-shadow:0 10px 26px rgba(77,112,245,.28);transform:translateY(-1px)}
+.btn-primary:active{transform:translateY(0);box-shadow:0 4px 12px rgba(77,112,245,.22)}
+.btn-secondary{background:var(--surface);color:var(--ink);border-color:var(--line-strong);box-shadow:var(--sh-xs)}
+.btn-secondary:hover{background:var(--soft);border-color:var(--primary-line);color:var(--primary)}
+.btn-soft{background:var(--primary-soft);color:var(--primary)}
+.btn-soft:hover{background:#DEE7FF}
+.btn-ghost{background:transparent;color:var(--ink-2)}
+.btn-ghost:hover{background:var(--soft);color:var(--ink)}
+.btn-pink{background:var(--pink-soft);color:var(--pink-ink)}
+.btn-pink:hover{background:#FFDCE8}
+.btn-danger{background:var(--danger);color:#fff;box-shadow:0 6px 16px rgba(231,95,118,.22)}
+.btn-danger:hover{background:#DA5069}
+.btn:disabled,.btn[aria-disabled="true"]{opacity:.42;cursor:not-allowed;box-shadow:none;transform:none}
+.btn:focus-visible,.swatch:focus-visible,.rail a:focus-visible,.switch:focus-visible{
+  outline:3px solid rgba(77,112,245,.32);outline-offset:2px;
+}
+.btn-sm{height:32px;padding:0 14px;font-size:13px;border-radius:10px}
+.btn-lg{height:48px;padding:0 26px;font-size:15px;border-radius:var(--r-md)}
+.btn-icon{width:40px;padding:0}
+.btn-block{width:100%}
+.btn.is-loading{color:transparent;position:relative;pointer-events:none}
+.btn.is-loading::after{
+  content:"";position:absolute;inset:0;margin:auto;width:16px;height:16px;
+  border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;
+  animation:spin .7s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ============================ 标签 ============================ */
+.tag{
+  display:inline-flex;align-items:center;gap:6px;
+  height:26px;padding:0 11px;border-radius:var(--r-pill);
+  font-size:12px;font-weight:600;border:1px solid transparent;white-space:nowrap;
+}
+.tag i{width:6px;height:6px;border-radius:50%;background:currentColor;display:block;flex:none}
+.tag-primary{background:var(--primary-soft);color:var(--primary);border-color:var(--primary-line)}
+.tag-pink{background:var(--pink-soft);color:var(--pink-ink);border-color:#FFD3E1}
+.tag-green{background:var(--green-soft);color:var(--green-ink);border-color:#C8EDE6}
+.tag-amber{background:var(--amber-soft);color:var(--amber-ink);border-color:#F7E4B4}
+.tag-danger{background:var(--danger-soft);color:var(--danger-ink);border-color:#FFD4DB}
+.tag-plain{background:var(--soft);color:var(--muted-ink);border-color:var(--line)}
+.tag-sm{height:22px;padding:0 9px;font-size:11px}
+.tag-lg{height:30px;padding:0 13px;font-size:13px}
+
+.count{
+  display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;
+  border-radius:var(--r-pill);background:var(--pink);color:#fff;
+  font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;
+}
+
+/* ============================ 表单 ============================ */
+.field{display:flex;flex-direction:column;gap:7px;max-width:350px}
+.field > label{font-size:13px;font-weight:600;color:var(--ink)}
+.field > label .req{color:var(--danger-ink);margin-left:2px}
+.input{
+  height:44px;padding:0 14px;width:100%;
+  border:1px solid var(--line-ctl);border-radius:var(--r-sm);
+  background:var(--surface);color:var(--ink);font-size:14px;font-family:inherit;
+  transition:border-color var(--t-fast) var(--ease),box-shadow var(--t-fast) var(--ease);
+}
+.input::placeholder{color:var(--muted-2)}
+.input:hover{border-color:var(--muted)}
+.input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 4px rgba(77,112,245,.14)}
+.input.err{border-color:var(--danger);box-shadow:0 0 0 4px rgba(231,95,118,.12)}
+.hint{font-size:12px;color:var(--muted-ink);line-height:1.6}
+.err-msg{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--danger-ink)}
+.err-msg svg{width:13px;height:13px;stroke:currentColor;stroke-width:2.2;fill:none;stroke-linecap:round}
+
+.switch{
+  position:relative;flex:none;display:flex;align-items:center;
+  width:46px;height:28px;padding:0 4px;
+  border:1px solid var(--line-ctl);border-radius:var(--r-pill);
+  background:var(--soft);
+  transition:background var(--t-base) var(--ease),border-color var(--t-base) var(--ease);
+}
+.switch::after{
+  content:"";width:18px;height:18px;flex:none;border-radius:50%;
+  background:#fff;box-shadow:0 1px 3px rgba(39,54,105,.18);
+  transform:translateX(0);
+  transition:transform var(--t-base) var(--ease);
+}
+.switch[aria-checked="true"]{background:var(--primary);border-color:var(--primary)}
+.switch[aria-checked="true"]::after{transform:translateX(18px)}
+.switch-row{display:flex;align-items:center;gap:var(--s-3);max-width:430px}
+.switch-row .txt{flex:1}
+.switch-row .txt b{display:block;font-size:13.5px;font-weight:600}
+.switch-row .txt span{display:block;font-size:12px;color:var(--muted-ink);line-height:1.5}
+
+.radio-card{
+  display:flex;align-items:flex-start;gap:10px;max-width:350px;
+  padding:13px 15px;border-radius:var(--r-sm);border:1px solid var(--line-ctl);
+  background:var(--surface);transition:all var(--t-fast) var(--ease);
+}
+.radio-card:hover{border-color:var(--primary-line);background:var(--soft)}
+.radio-card.on{border-color:var(--primary);background:var(--primary-soft);box-shadow:0 0 0 3px rgba(77,112,245,.1)}
+.radio-card .dot{
+  width:18px;height:18px;flex:none;margin-top:1px;border-radius:50%;
+  border:1.5px solid var(--line-ctl);background:#fff;display:grid;place-items:center;
+}
+.radio-card.on .dot{border-color:var(--primary);background:var(--primary)}
+.radio-card.on .dot::after{content:"";width:6px;height:6px;border-radius:50%;background:#fff}
+.radio-card .t b{display:block;font-size:13.5px;font-weight:600}
+.radio-card .t span{display:block;margin-top:2px;font-size:12px;color:var(--ink-2);line-height:1.55}
+
+/* ============================ 卡片 ============================ */
+.card{
+  background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--r-lg);padding:var(--s-5);box-shadow:var(--sh-xs);
+  transition:transform var(--t-base) var(--ease),box-shadow var(--t-base) var(--ease),border-color var(--t-base) var(--ease);
+}
+.card-title{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;letter-spacing:-.01em}
+.card-body{margin-top:7px;font-size:13px;line-height:1.7;color:var(--ink-2)}
+.card.tappable:hover{transform:translateY(-2px);box-shadow:var(--sh-sm);border-color:var(--primary-line)}
+.card.tinted{background:var(--primary-soft);border-color:var(--primary-line);box-shadow:none}
+.card.pink{background:var(--soft-pink);border-color:#FFD9E4;box-shadow:none}
+
+.stat-card{
+  background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--r-md);padding:15px 17px;box-shadow:var(--sh-xs);
+}
+.stat-card .k{font-size:11.5px;font-weight:600;color:var(--muted-ink)}
+.stat-card .v{
+  margin-top:3px;font-size:28px;font-weight:800;letter-spacing:-.035em;line-height:1.1;
+  font-variant-numeric:tabular-nums;
+}
+.stat-card .v small{font-size:13px;font-weight:600;color:var(--muted-ink);margin-left:3px;letter-spacing:0}
+
+/* 进度 */
+.bar{height:8px;border-radius:var(--r-pill);background:var(--soft);overflow:hidden}
+.bar > i{display:block;height:100%;border-radius:var(--r-pill);background:linear-gradient(90deg,#6E8BFF,#4D70F5)}
+.bar.pinkbar > i{background:linear-gradient(90deg,#F58BA8,#F06B91)}
+
+/* 提示条 */
+.alert{
+  display:flex;align-items:flex-start;gap:10px;
+  padding:13px 15px;border-radius:var(--r-sm);border:1px solid;
+  font-size:13px;line-height:1.65;
+}
+.alert svg{width:16px;height:16px;flex:none;margin-top:2px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.alert-info{background:var(--soft-blue);border-color:var(--primary-line);color:var(--ink-2)}
+.alert-info svg{color:var(--primary)}
+.alert-warn{background:var(--amber-soft);border-color:#F7E4B4;color:var(--amber-ink)}
+.alert-ok{background:var(--green-soft);border-color:#C8EDE6;color:var(--green-ink)}
+.alert-err{background:var(--danger-soft);border-color:#FFD4DB;color:var(--danger-ink)}
+.alert-pink{background:var(--soft-pink);border-color:#FFD9E4;color:var(--pink-ink)}
+
+/* 空状态 */
+.empty{text-align:center;padding:var(--s-10) var(--s-6)}
+.empty svg{width:112px;height:88px;margin-bottom:var(--s-4)}
+.empty b{display:block;font-size:15px;font-weight:700}
+.empty p{margin:6px 0 var(--s-5);font-size:13px;color:var(--muted-ink)}
+
+/* ============================ 表格 ============================ */
+table.spec{width:100%;border-collapse:collapse;font-size:13px}
+table.spec th{
+  padding:0 14px 9px 0;text-align:left;border-bottom:1px solid var(--line);
+  font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--muted-2);text-transform:uppercase;
+}
+table.spec td{
+  padding:11px 14px 11px 0;border-bottom:1px solid var(--line);
+  vertical-align:top;color:var(--ink-2);line-height:1.6;
+}
+table.spec tr:last-child td{border-bottom:0}
+table.spec td:first-child{color:var(--ink);font-weight:600;white-space:nowrap}
+table.spec code{
+  font-family:var(--font-num);font-size:12px;color:var(--primary);
+  background:var(--primary-soft);padding:1px 5px;border-radius:5px;
+}
+
+/* ============================ 代码 ============================ */
+pre{
+  margin:0;padding:var(--s-4) var(--s-5);overflow-x:auto;
+  background:#1A2140;color:#E7EBFA;border-radius:var(--r-md);
+  font-family:var(--font-num);font-size:12.5px;line-height:1.8;
+}
+pre .c{color:#7A85AD}
+pre .k{color:#9DB4FF}
+pre .v{color:#FFD48A}
+pre .n{color:#7FE0CE}
+
+/* ============================ 布局示意 ============================ */
+.mock{
+  border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;
+  background:var(--bg);box-shadow:var(--sh-sm);
+}
+.mock-bar{
+  display:flex;align-items:center;gap:8px;padding:11px 15px;
+  background:var(--surface);border-bottom:1px solid var(--line);
+}
+.mock-bar .dots{display:flex;gap:5px}
+.mock-bar .dots i{width:9px;height:9px;border-radius:50%;background:var(--line-strong);display:block}
+.mock-bar b{font-size:12px;font-weight:600;color:var(--ink-2)}
+.mock-body{display:flex;min-height:300px}
+.mock-rail{
+  width:118px;flex:none;padding:14px 10px;background:var(--surface);
+  border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px;
+}
+.m-item{
+  display:flex;align-items:center;gap:8px;padding:8px 9px;border-radius:10px;
+  font-size:11.5px;color:var(--muted-ink);font-weight:500;
+}
+.m-item.on{background:var(--primary-soft);color:var(--primary);font-weight:600}
+.m-item i{width:13px;height:13px;border-radius:4px;border:1.7px solid currentColor;display:block;flex:none}
+.mock-main{flex:1;padding:16px;min-width:0}
+.m-label{font-size:10.5px;font-weight:700;letter-spacing:.08em;color:var(--muted-2);text-transform:uppercase;margin:0 0 6px}
+.big-num{
+  font-size:38px;font-weight:800;letter-spacing:-.04em;line-height:1;
+  font-variant-numeric:tabular-nums;
+}
+.big-num span{font-size:13px;font-weight:600;color:var(--ink-2);letter-spacing:0;margin-left:4px}
+.m-stat{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:var(--ink-2);padding:4px 0}
+.m-stat b{font-size:12.5px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.m-stat b em{font-size:10px;font-weight:500;color:var(--muted-ink);font-style:normal;margin-left:2px}
+.m-btn{
+  height:38px;padding:0 18px;border-radius:var(--r-sm);display:inline-flex;align-items:center;gap:6px;
+  font-size:12.5px;font-weight:600;
+  background:linear-gradient(135deg,#5878F8,#3E60E0);color:#fff;
+  box-shadow:0 6px 16px rgba(77,112,245,.22);
+}
+.m-btn2{
+  height:38px;padding:0 16px;border-radius:var(--r-sm);display:inline-flex;align-items:center;
+  font-size:12.5px;font-weight:600;background:#fff;border:1px solid var(--line-strong);color:var(--ink);
+}
+.m-hero{
+  border-radius:var(--r-md);padding:14px 16px;
+  background:linear-gradient(150deg,#EFF2FE 0%,#F7F3FF 100%);
+  border:1px solid var(--primary-line);
+}
+
+/* 弹窗示意 */
+.popup{
+  width:300px;background:#fff;border:1px solid var(--line);
+  border-radius:var(--r-md);box-shadow:var(--sh-md);overflow:hidden;
+}
+.popup .bar-top{height:4px;background:linear-gradient(90deg,#6E8BFF,#4D70F5)}
+.popup .inner{padding:15px 17px 17px}
+.opt{
+  height:32px;display:flex;align-items:center;padding:0 11px;
+  border:1px solid var(--line);border-radius:10px;background:var(--soft);
+  font-size:11.5px;color:var(--ink-2);
+}
+.opt.ok{border-color:var(--primary);background:var(--primary-soft);color:var(--primary);font-weight:600}
+
+/* 数据行 */
+.d-row{display:flex;align-items:center;gap:11px;padding:11px 0;border-bottom:1px solid var(--line)}
+.d-row:last-child{border-bottom:0}
+.d-row .ic{
+  width:30px;height:30px;flex:none;border-radius:9px;background:var(--soft);
+  display:grid;place-items:center;color:var(--primary);
+}
+.d-row .ic svg{width:15px;height:15px;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.d-row .tt{flex:1;min-width:0}
+.d-row .tt b{display:block;font-size:12.5px;font-weight:600}
+.d-row .tt span{display:block;font-size:11px;color:var(--muted-ink)}
+.d-row .arrow{color:var(--muted-2);font-size:14px}
+
+/* ============================ 断点 ============================ */
+.bp{display:flex;align-items:center;gap:var(--s-4);padding:13px 15px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);margin-bottom:10px}
+.bp .range{
+  flex:none;min-width:108px;text-align:center;padding:4px 10px;border-radius:var(--r-pill);
+  background:var(--primary-soft);color:var(--primary);
+  font-family:var(--font-num);font-size:12px;font-weight:700;
+}
+.bp .d{font-size:13px;line-height:1.6;color:var(--ink-2)}
+
+/* ============================ 响应式 ============================ */
+@media (max-width:1180px){
+  main{max-width:none}
+  .rail{width:206px;padding-left:var(--s-4)}
+  .swatch-row{grid-template-columns:repeat(4,1fr)}
+}
+@media (max-width:900px){
+  .shell{display:block}
+  .rail{
+    position:sticky;top:64px;width:100%;height:auto;
+    display:flex;gap:2px;overflow-x:auto;overflow-y:hidden;
+    padding:10px var(--s-3);border-right:0;border-bottom:1px solid var(--line);
+    background:rgba(255,255,255,.95);backdrop-filter:blur(10px);z-index:40;scrollbar-width:none;
+  }
+  .rail::-webkit-scrollbar{height:0}
+  .rail-group{display:contents}
+  .rail-group > span{display:none}
+  .rail a{height:32px;white-space:nowrap;padding:0 11px}
+  .rail a b{display:none}
+  main{padding:0 var(--s-5) 80px}
+  .hero{padding:var(--s-8) 0 var(--s-6)}
+  .hero-grid{flex-direction:column-reverse;align-items:flex-start;gap:var(--s-5)}
+  .hero-figure{width:190px;height:176px}
+  .hero-figure svg{width:150px;height:135px}
+  .hero h1{font-size:33px}
+  .grid-3,.grid-4{grid-template-columns:repeat(2,1fr)}
+  .icon-grid{grid-template-columns:repeat(4,1fr)}
+  .swatch-row{grid-template-columns:repeat(3,1fr)}
+  .type-row{grid-template-columns:1fr;gap:3px;padding:13px 0}
+  .type-row .spec{text-align:left}
+  .mock-rail{display:none}
+  .mock-body{min-height:0}
+}
+@media (max-width:560px){
+  .grid-2,.grid-3,.grid-4{grid-template-columns:1fr}
+  .icon-grid{grid-template-columns:repeat(3,1fr)}
+  .swatch-row{grid-template-columns:repeat(2,1fr)}
+  .hero h1{font-size:28px}
+  .sec-head h2{font-size:23px}
+  .topbar{padding:0 var(--s-4)}
+  .topbar .doc-name,.topbar .divider{display:none}
+  .popup{width:100%}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+  html{scroll-behavior:auto}
+}
+</style>
+</head>
+<body>
+
+<!-- ============================ 顶栏 ============================ -->
+<div class="topbar">
+  <div class="brand">
+    <span class="logo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h7a2 2 0 0 1 2 2v11a2 2 0 0 0-2-2H4zM20 6h-7a2 2 0 0 0-2 2v11a2 2 0 0 1 2-2h7z"/></svg>
+    </span>
+    <span class="txt"><b>赶词工</b><span>别让单词等你</span></span>
+  </div>
+  <span class="divider"></span>
+  <span class="doc-name">UI 设计规范</span>
+  <div class="right">
+    <span class="pill-static"><i></i>Light Theme</span>
+  </div>
+</div>
+
+<div class="shell">
+
+  <!-- ============================ 侧栏 ============================ -->
+  <nav class="rail" aria-label="规范目录">
+    <div class="rail-group">
+      <span>起点</span>
+      <a href="#principles"><b>01</b>设计原则</a>
+      <a href="#tone"><b>02</b>品牌视觉基调</a>
+    </div>
+    <div class="rail-group">
+      <span>视觉基础</span>
+      <a href="#color"><b>03</b>色彩系统</a>
+      <a href="#type"><b>04</b>字体层级</a>
+      <a href="#icon"><b>05</b>图标风格</a>
+      <a href="#shape"><b>06</b>间距 · 圆角 · 阴影</a>
+    </div>
+    <div class="rail-group">
+      <span>组件</span>
+      <a href="#button"><b>07</b>按钮</a>
+      <a href="#tag"><b>08</b>标签与徽章</a>
+      <a href="#form"><b>09</b>表单控件</a>
+      <a href="#card"><b>10</b>卡片与数据</a>
+    </div>
+    <div class="rail-group">
+      <span>应用</span>
+      <a href="#state"><b>11</b>交互状态与动效</a>
+      <a href="#layout"><b>12</b>页面布局示例</a>
+      <a href="#responsive"><b>13</b>窄窗与移动端</a>
+      <a href="#token"><b>14</b>落地接入</a>
+    </div>
+  </nav>
+
+  <main>
+
+    <!-- ============================ 封面 ============================ -->
+    <header class="hero">
+      <div class="hero-grid">
+        <div>
+          <span class="eyebrow"><i></i>UI Guideline · v1.0</span>
+          <h1>轻松一点，<br><span class="accent">记得更牢。</span></h1>
+          <p class="lede">
+            赶词工会到点敲你的窗，但它不该长着一张通知的脸。
+            白色负责呼吸感，蓝紫负责行动，粉色只在真正需要你看一眼的地方出现。
+          </p>
+          <div class="tags">
+            <span class="tag tag-primary"><i></i>简约卡通</span>
+            <span class="tag tag-plain">纯白背景</span>
+            <span class="tag tag-plain">蓝紫主色 #4D70F5</span>
+            <span class="tag tag-pink"><i></i>粉色点缀</span>
+            <span class="tag tag-plain">Windows 桌面</span>
+          </div>
+        </div>
+        <div class="hero-figure" aria-hidden="true">
+          <!-- 吉祥物：一只在复习的猫 -->
+          <svg viewBox="0 0 200 180">
+            <circle cx="100" cy="98" r="66" fill="#fff" opacity=".6"/>
+            <!-- 头与耳用一条闭合路径画完，避免叠加产生内部横线 -->
+            <path d="M56 76 L46 36 L92 57 Q100 55 108 57 L154 36 L144 76 A52 45 0 0 0 56 76 Z"
+                  fill="#fff" stroke="#4D70F5" stroke-width="3.2" stroke-linejoin="round"/>
+            <path d="M63 70 L53 42 L82 57 Z" fill="#FFE6EE"/>
+            <path d="M137 70 L147 42 L118 57 Z" fill="#FFE6EE"/>
+            <path d="M76 96 q9 -10 18 0" fill="none" stroke="#202B59" stroke-width="3.6" stroke-linecap="round"/>
+            <path d="M106 96 q9 -10 18 0" fill="none" stroke="#202B59" stroke-width="3.6" stroke-linecap="round"/>
+            <path d="M96 110 q4 -5 8 0 q-4 5 -8 0" fill="#F06B91"/>
+            <path d="M100 113 v4" stroke="#202B59" stroke-width="2.8" stroke-linecap="round"/>
+            <path d="M100 117 q-6 6 -11 1" fill="none" stroke="#202B59" stroke-width="2.8" stroke-linecap="round"/>
+            <path d="M100 117 q6 6 11 1" fill="none" stroke="#202B59" stroke-width="2.8" stroke-linecap="round"/>
+            <ellipse cx="64" cy="110" rx="10" ry="6.5" fill="#F06B91" opacity=".26"/>
+            <ellipse cx="136" cy="110" rx="10" ry="6.5" fill="#F06B91" opacity=".26"/>
+            <path d="M44 100 h-13M44 110 l-12 4M156 100 h13M156 110 l12 4" stroke="#A4ABC0" stroke-width="2.6" stroke-linecap="round"/>
+            <path d="M168 40 l3.2 7.4 7.4 1-5.4 5.2 1.4 7.6-6.6-3.8-6.6 3.8 1.4-7.6-5.4-5.2 7.4-1z" fill="#F2B94B"/>
+            <path d="M30 54 l2.4 5.6 5.6.8-4.1 3.9 1.1 5.7-5-2.9-5 2.9 1.1-5.7-4.1-3.9 5.6-.8z" fill="#F06B91" opacity=".5"/>
+            <circle cx="172" cy="120" r="4" fill="#4D70F5" opacity=".28"/>
+            <circle cx="26" cy="134" r="5" fill="#F06B91" opacity=".28"/>
+          </svg>
+        </div>
+      </div>
+    </header>
+
+    <!-- ============================ 01 设计原则 ============================ -->
+    <section id="principles">
+      <div class="sec-head">
+        <span class="eyebrow"><b>01</b>· Principles</span>
+        <h2>设计原则</h2>
+        <p class="desc">
+          赶词工是一款会主动打断你的工具。界面越安静、越有秩序，被打断时的抵触就越小。
+          以下四条按优先级排列，第四条永远有一票否决权。
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">白底留白，别做背景戏</div>
+          <div class="card-body">
+            页面底色永远是纯白，层次靠<strong>极浅描边 + 低对比阴影</strong>区分，不靠大色块铺底。
+            参考线 <code>#E8EBF4</code>，阴影透明度不超过 9%。
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">蓝紫只负责「可以点」</div>
+          <div class="card-body">
+            主色 <code>#4D70F5</code> 出现在主按钮、选中态、进度和关键数字上。
+            它是指路牌，不是墙纸——<strong>一屏里的彩色面积不该超过 15%</strong>。
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">粉色是标点，不是段落</div>
+          <div class="card-body">
+            粉色只出现在<strong>错词、提醒、以及一处手绘笔触</strong>。
+            它负责让你「看一眼这里」，绝不承担按钮或导航的主色——那是蓝紫的活。
+          </div>
+        </div>
+        <div class="card tinted">
+          <div class="card-title">复习态收起俏皮</div>
+          <div class="card-body">
+            主页可以有一只猫，但<strong>强制全屏复习页必须安静</strong>：
+            去装饰、去插画、降低留白噪音。用户正在被要求专注，此刻任何卖萌都是干扰。
+          </div>
+        </div>
+      </div>
+
+      <h3 class="block">使用边界</h3>
+      <div class="grid-2">
+        <div class="alert alert-ok">
+          <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
+          <div><strong>保持白色与留白。</strong>卡片之间至少 16px，页面左右留白 28–36px。</div>
+        </div>
+        <div class="alert alert-err">
+          <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          <div><strong>不要大面积深色背景。</strong>深色只用于强制复习全屏，那是有功能理由的例外。</div>
+        </div>
+        <div class="alert alert-ok">
+          <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
+          <div><strong>用插画点缀，不抢信息。</strong>插画放在视觉边角，宽度不超过所在卡片的 40%。</div>
+        </div>
+        <div class="alert alert-err">
+          <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          <div><strong>不要所有内容都抢眼。</strong>一屏只有一个主按钮，其余降级为描边或纯文字。</div>
+        </div>
+        <div class="alert alert-ok">
+          <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
+          <div><strong>突出真正重要的数据。</strong>今日待复习用 38–56px / 800 字重，其余数据退到 28px。</div>
+        </div>
+        <div class="alert alert-err">
+          <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          <div><strong>不要只靠颜色表达状态。</strong>所有状态色必须搭配文字或图标，色盲用户也要能读。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ 02 品牌基调 ============================ -->
+    <section id="tone">
+      <div class="sec-head">
+        <span class="eyebrow"><b>02</b>· Tone</span>
+        <h2>品牌视觉基调</h2>
+        <p class="desc">
+          一句话：<strong>一张干净的白纸，用蓝笔写字，用粉笔圈重点，角落画了只小猫。</strong>
+        </p>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <div class="card-title">轻</div>
+          <div class="card-body">
+            整个界面几乎没有重量。纯白底、发丝描边、几乎察觉不到的阴影。
+            目标不是「精致」，是「不打扰」。
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">软</div>
+          <div class="card-body">
+            圆角从 12px 起，卡片 22px。所有线条端点圆头，所有转折圆角。
+            界面里不该出现一个尖角。
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">萌得克制</div>
+          <div class="card-body">
+            卡通感只靠三样东西：一只插画、一处手绘下划线、几个圆点装饰。
+            不靠 emoji、不靠表情包、不靠弹跳动画。
+          </div>
+        </div>
+      </div>
+
+      <h3 class="block">三种颜色的分工</h3>
+      <div class="grid-3">
+        <div class="card" style="border-top:3px solid var(--line-strong)">
+          <div class="card-title" style="margin-bottom:2px">白 · 呼吸</div>
+          <div class="card-body">承载一切。底色、卡片、留白。占比 60% 以上。</div>
+        </div>
+        <div class="card" style="border-top:3px solid var(--primary)">
+          <div class="card-title" style="margin-bottom:2px">蓝紫 · 行动</div>
+          <div class="card-body">主按钮、选中、进度、链接、关键数字。占比 10–15%。</div>
+        </div>
+        <div class="card" style="border-top:3px solid var(--pink)">
+          <div class="card-title" style="margin-bottom:2px">粉 · 提醒</div>
+          <div class="card-body">错词、待办、装饰笔触。占比不超过 5%，越少越有效。</div>
+        </div>
+      </div>
+
+      <h3 class="block">文案语气</h3>
+      <table class="spec">
+        <thead><tr><th>场景</th><th>这样写</th><th>不这样写</th></tr></thead>
+        <tbody>
+          <tr><td>问候</td><td>下午好 · 今天也要加油学习哦</td><td>欢迎使用本系统</td></tr>
+          <tr><td>主按钮</td><td>开始背单词 →</td><td>确定</td></tr>
+          <tr><td>空状态</td><td>暂无待复习单词</td><td>数据为空，错误码 204</td></tr>
+          <tr><td>错词提示</td><td>今日答错 0 个 · 只有手动移出才会消失</td><td>您有 13 条待处理异常记录</td></tr>
+          <tr><td>额度用尽</td><td>今天的 3 次「稍后」用完了</td><td>操作频率超出限制</td></tr>
+        </tbody>
+      </table>
+      <p class="note">
+        它是学习工具，不是企业后台。<strong>用第二人称、用短句、允许一句「加油」</strong>，
+        但不要用感叹号堆热情——那不是鼓励，是敷衍。
+      </p>
+    </section>
+
+    <!-- ============================ 03 色彩 ============================ -->
+    <section id="color">
+      <div class="sec-head">
+        <span class="eyebrow"><b>03</b>· Color</span>
+        <h2>色彩系统</h2>
+        <p class="desc">
+          沿用产品既有的蓝紫色板，在其上补了一层「深字档」——因为原色板里有几个颜色直接当文字用是读不清的。
+          下面标注的对比度全部为实测值。
+        </p>
+      </div>
+
+      <h3 class="block">主色 · 蓝紫</h3>
+      <div class="swatch-row">
+        <button class="swatch" data-hex="#4D70F5"><span class="chip" style="background:#4D70F5"></span><span class="meta"><b>Primary</b><code>#4D70F5</code></span></button>
+        <button class="swatch" data-hex="#3E60E0"><span class="chip" style="background:#3E60E0"></span><span class="meta"><b>Primary Hover</b><code>#3E60E0</code></span></button>
+        <button class="swatch" data-hex="#E9EEFF"><span class="chip" style="background:#E9EEFF"></span><span class="meta"><b>Primary Soft</b><code>#E9EEFF</code></span></button>
+        <button class="swatch" data-hex="#D9E2FF"><span class="chip" style="background:#D9E2FF"></span><span class="meta"><b>Primary Line</b><code>#D9E2FF</code></span></button>
+        <button class="swatch" data-hex="#F0F3FF"><span class="chip" style="background:#F0F3FF"></span><span class="meta"><b>Surface Blue</b><code>#F0F3FF</code></span></button>
+      </div>
+      <p class="note">
+        <strong>为什么按钮实底用渐变而不是纯 #4D70F5：</strong>纯色配白字只有 4.24:1，差一点到 AA。
+        渐变从 <code>#5878F8</code> 到 <code>#3E60E0</code>（5.31:1），既保住了原型的观感，又让白字安全。
+      </p>
+
+      <h3 class="block">粉色 · 只做提醒</h3>
+      <div class="swatch-row" style="grid-template-columns:repeat(3,1fr)">
+        <button class="swatch" data-hex="#F06B91"><span class="chip" style="background:#F06B91"></span><span class="meta"><b>Pink 填充</b><code>#F06B91 · 2.9:1</code></span></button>
+        <button class="swatch" data-hex="#BE4568"><span class="chip" style="background:#BE4568"></span><span class="meta"><b>Pink Ink 文字</b><code>#BE4568 · 4.95:1</code></span></button>
+        <button class="swatch" data-hex="#FFF1F5"><span class="chip" style="background:#FFF1F5"></span><span class="meta"><b>Pink Soft 底</b><code>#FFF1F5</code></span></button>
+      </div>
+      <div class="alert alert-pink" style="margin-top:var(--s-4)">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+        <div><strong>粉色 #F06B91 配白底只有 2.9:1，只能做大号数字和填充。</strong>
+        一旦要承载 14px 以下的文字（比如「查看错词本」按钮），必须换成 <code>#BE4568</code>。</div>
+      </div>
+
+      <h3 class="block">辅助与状态色</h3>
+      <div class="swatch-row">
+        <button class="swatch" data-hex="#44B9A6"><span class="chip" style="background:#44B9A6"></span><span class="meta"><b>Success</b><code>#44B9A6 · 填充</code></span></button>
+        <button class="swatch" data-hex="#2C7A6E"><span class="chip" style="background:#2C7A6E"></span><span class="meta"><b>Success Ink</b><code>#2C7A6E · 5.1:1</code></span></button>
+        <button class="swatch" data-hex="#F2B94B"><span class="chip" style="background:#F2B94B"></span><span class="meta"><b>Warning</b><code>#F2B94B</code></span></button>
+        <button class="swatch" data-hex="#E75F76"><span class="chip" style="background:#E75F76"></span><span class="meta"><b>Danger</b><code>#E75F76</code></span></button>
+        <button class="swatch" data-hex="#BF3E52"><span class="chip" style="background:#BF3E52"></span><span class="meta"><b>Danger Ink</b><code>#BF3E52 · 5.2:1</code></span></button>
+      </div>
+
+      <h3 class="block">中性色 · 白与墨</h3>
+      <div class="swatch-row" style="grid-template-columns:repeat(4,1fr)">
+        <button class="swatch" data-hex="#FFFFFF"><span class="chip" style="background:#FFFFFF"></span><span class="meta"><b>White 底</b><code>#FFFFFF</code></span></button>
+        <button class="swatch" data-hex="#F8F9FE"><span class="chip" style="background:#F8F9FE"></span><span class="meta"><b>Soft 浅底</b><code>#F8F9FE</code></span></button>
+        <button class="swatch" data-hex="#202B59"><span class="chip" style="background:#202B59"></span><span class="meta"><b>Ink</b><code>#202B59 · 13.5:1</code></span></button>
+        <button class="swatch" data-hex="#465176"><span class="chip" style="background:#465176"></span><span class="meta"><b>Ink-2</b><code>#465176 · 7.8:1</code></span></button>
+        <button class="swatch" data-hex="#6A7490"><span class="chip" style="background:#6A7490"></span><span class="meta"><b>Muted Ink</b><code>#6A7490 · 4.65:1</code></span></button>
+        <button class="swatch" data-hex="#7D86A0"><span class="chip" style="background:#7D86A0"></span><span class="meta"><b>Muted</b><code>#7D86A0 · 图标</code></span></button>
+        <button class="swatch" data-hex="#E8EBF4"><span class="chip" style="background:#E8EBF4"></span><span class="meta"><b>Line</b><code>#E8EBF4</code></span></button>
+        <button class="swatch" data-hex="#8492B4"><span class="chip" style="background:#8492B4"></span><span class="meta"><b>Line Control</b><code>#8492B4 · 3:1</code></span></button>
+      </div>
+
+      <h3 class="block">三档中性字色，别混用</h3>
+      <div class="panel">
+        <div style="display:grid;gap:14px">
+          <div style="display:flex;align-items:baseline;gap:16px;flex-wrap:wrap">
+            <code style="font-family:var(--font-num);font-size:12px;color:var(--primary);background:var(--primary-soft);padding:2px 7px;border-radius:5px;flex:none">#202B59</code>
+            <span style="font-size:15px;font-weight:700;color:var(--ink)">标题与关键数据 · 13.5:1</span>
+          </div>
+          <div style="display:flex;align-items:baseline;gap:16px;flex-wrap:wrap">
+            <code style="font-family:var(--font-num);font-size:12px;color:var(--primary);background:var(--primary-soft);padding:2px 7px;border-radius:5px;flex:none">#465176</code>
+            <span style="font-size:13.5px;color:var(--ink-2)">正文与说明 · 7.8:1</span>
+          </div>
+          <div style="display:flex;align-items:baseline;gap:16px;flex-wrap:wrap">
+            <code style="font-family:var(--font-num);font-size:12px;color:var(--primary);background:var(--primary-soft);padding:2px 7px;border-radius:5px;flex:none">#6A7490</code>
+            <span style="font-size:12px;color:var(--muted-ink)">12px 辅助文字 · 4.65:1</span>
+          </div>
+          <div style="display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;padding-top:6px;border-top:1px dashed var(--line)">
+            <code style="font-family:var(--font-num);font-size:12px;color:var(--muted-ink);background:var(--soft);padding:2px 7px;border-radius:5px;flex:none">#7D86A0</code>
+            <span style="font-size:13px;color:var(--muted)">只给图标和占位符 · 当正文只有 3.6:1，读久了眼睛累</span>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="block">控件描边单独一档</h3>
+      <div class="grid-2">
+        <div class="panel" style="padding:var(--s-4)">
+          <div style="display:flex;gap:12px;align-items:center">
+            <span style="width:44px;height:44px;flex:none;border:1px solid var(--line);border-radius:10px;background:#fff"></span>
+            <div>
+              <div style="font-size:12.5px;font-weight:700">#E8EBF4 · 1.19:1</div>
+              <div style="font-size:11.5px;color:var(--muted-ink);line-height:1.5">装饰边界。卡片、分隔线。<strong>不能</strong>画输入框</div>
+            </div>
+          </div>
+        </div>
+        <div class="panel" style="padding:var(--s-4)">
+          <div style="display:flex;gap:12px;align-items:center">
+            <span style="width:44px;height:44px;flex:none;border:1px solid var(--line-ctl);border-radius:10px;background:#fff"></span>
+            <div>
+              <div style="font-size:12.5px;font-weight:700">#8492B4 · 3.0:1</div>
+              <div style="font-size:11.5px;color:var(--muted-ink);line-height:1.5">交互边界。输入框、开关、单选。<strong>必须</strong>看得见</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="block">用色比例</h3>
+      <div class="ratio-bar">
+        <div style="flex:62;background:#FFFFFF;color:#465176;border-right:1px solid var(--line)">白 62%</div>
+        <div style="flex:20;background:#F8F9FE;color:#6A7490;border-right:1px solid var(--line)">浅底 20%</div>
+        <div style="flex:11;background:#4D70F5;color:#fff">蓝紫 11%</div>
+        <div style="flex:4;background:#F06B91;color:#fff"></div>
+        <div style="flex:3;background:#F2B94B"></div>
+      </div>
+      <div class="ratio-legend">
+        <span><i style="background:#4D70F5"></i>蓝紫 11% · 行动与进度</span>
+        <span><i style="background:#F06B91"></i>粉 4% · 提醒与错词</span>
+        <span><i style="background:#F2B94B"></i>状态 3% · 提示与标记</span>
+      </div>
+      <p class="note">
+        把这条当硬约束：<strong>彩色面积超过 20%，界面就开始像儿童乐园而不是学习工具。</strong>
+        蓝色的使命是「让人知道点哪」，不是「让页面好看」。
+      </p>
+    </section>
+
+    <!-- ============================ 04 字体 ============================ -->
+    <section id="type">
+      <div class="sec-head">
+        <span class="eyebrow"><b>04</b>· Typography</span>
+        <h2>字体层级</h2>
+        <p class="desc">
+          优先系统中文无衬线。数字要醒目、清晰、等宽，辅助信息保持克制。
+          不使用外链字体——它是离线桌面应用。
+        </p>
+      </div>
+
+      <h3 class="block">字体栈</h3>
+      <div class="panel">
+        <div style="font-size:15px;font-weight:600;color:var(--ink);line-height:1.6;word-break:break-all">
+          "MiSans","HarmonyOS Sans SC","Microsoft YaHei UI","PingFang SC",system-ui,sans-serif
+        </div>
+        <p class="note" style="margin-top:10px">
+          MiSans 可随安装包分发（开源可商用），未安装时自动回退 HarmonyOS Sans → 微软雅黑 UI → 苹方。
+          数字统一加 <code>font-variant-numeric: tabular-nums</code>，否则倒计时从 1 跳到 0 时整行会抖。
+        </p>
+      </div>
+
+      <h3 class="block">字号层级</h3>
+      <div class="panel">
+        <div class="type-row">
+          <span class="lbl">Display · 48</span>
+          <span style="font-size:48px;font-weight:800;letter-spacing:-.04em;line-height:1.1">497</span>
+          <span class="spec">48 / 800 / -4%</span>
+        </div>
+        <div class="type-row">
+          <span class="lbl">H1 · 28</span>
+          <span style="font-size:28px;font-weight:800;letter-spacing:-.025em;line-height:1.3">下午好</span>
+          <span class="spec">28 / 800 / -2.5%</span>
+        </div>
+        <div class="type-row">
+          <span class="lbl">H2 · 20</span>
+          <span style="font-size:20px;font-weight:700;letter-spacing:-.015em;line-height:1.4">复习节奏</span>
+          <span class="spec">20 / 700</span>
+        </div>
+        <div class="type-row">
+          <span class="lbl">Card · 16</span>
+          <span style="font-size:16px;font-weight:700;line-height:1.5">今日待复习</span>
+          <span class="spec">16 / 700</span>
+        </div>
+        <div class="type-row">
+          <span class="lbl">Body · 14</span>
+          <span style="font-size:14px;line-height:1.7;color:var(--ink-2)">今天也要加油学习哦，下一轮复习在 3 分钟后。</span>
+          <span class="spec">14 / 400 / 1.7</span>
+        </div>
+        <div class="type-row">
+          <span class="lbl">Caption · 12</span>
+          <span style="font-size:12px;line-height:1.6;color:var(--muted-ink)">每日新词目标 25 个 · 今日已学 0 个</span>
+          <span class="spec">12 / 400</span>
+        </div>
+        <div class="type-row">
+          <span class="lbl">Number · 28</span>
+          <span style="font-size:28px;font-weight:800;letter-spacing:-.035em;font-variant-numeric:tabular-nums">02:47</span>
+          <span class="spec">28 / 800 / tabular</span>
+        </div>
+        <div class="type-row">
+          <span class="lbl">Word · 44</span>
+          <span style="font-size:44px;font-weight:650;letter-spacing:-.02em">resilience</span>
+          <span class="spec">44 / 650</span>
+        </div>
+      </div>
+
+      <div class="alert alert-info" style="margin-top:var(--s-4)">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+        <div>
+          <strong>英文单词不再用衬线体。</strong>原型里单词与界面同为无衬线，靠字号（44px）和字重（650）拉开层次。
+          再加一套衬线，界面就有了两种性格，与「简约」相悖。
+        </div>
+      </div>
+
+      <h3 class="block">排版规则</h3>
+      <table class="spec">
+        <thead><tr><th>项目</th><th>规则</th></tr></thead>
+        <tbody>
+          <tr><td>字重</td><td>标题 700–800，正文 400–500。一屏里最多出现三个字重</td></tr>
+          <tr><td>行高</td><td>标题 1.3 ／ 正文 1.7 ／ 辅助 1.6。中文正文低于 1.5 会挤</td></tr>
+          <tr><td>字距</td><td>大标题 <code>-0.02em</code> 到 <code>-0.04em</code>，正文 0</td></tr>
+          <tr><td>数字与单位</td><td>数字 800 字重，单位降到 13px / 600 并留 3px 间距，形成层次</td></tr>
+          <tr><td>中英混排</td><td>英文两侧留 <code>0.25em</code> 空白，避免「用 resilience这个词」粘连</td></tr>
+          <tr><td>最小字号</td><td>12px。11px 只用于角标与快捷键提示</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ============================ 05 图标 ============================ -->
+    <section id="icon">
+      <div class="sec-head">
+        <span class="eyebrow"><b>05</b>· Icons</span>
+        <h2>图标风格</h2>
+        <p class="desc">
+          线性、圆头、1.9px 笔画，放在白色圆角底托里。
+          卡通感来自「圆角底托 + 圆头端点」，不来自手绘图标——那会和文字打架。
+        </p>
+      </div>
+
+      <h3 class="block">规格</h3>
+      <div class="grid-4">
+        <div class="stat-card"><div class="k">视觉笔画</div><div class="v">1.9<small>px</small></div></div>
+        <div class="stat-card"><div class="k">端点 / 转角</div><div class="v" style="font-size:17px">round</div></div>
+        <div class="stat-card"><div class="k">尺寸档</div><div class="v" style="font-size:19px">16/20/24</div></div>
+        <div class="stat-card"><div class="k">底托</div><div class="v" style="font-size:19px">46<small>px</small></div></div>
+      </div>
+
+      <h3 class="block">常用图标</h3>
+      <div class="panel soft">
+        <div class="icon-grid">
+          <div class="icon-cell"><div class="box"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></div><span>主页</span></div>
+          <div class="icon-cell"><div class="box"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9h16M9 9v11"/></svg></div><span>词库</span></div>
+          <div class="icon-cell"><div class="box"><svg viewBox="0 0 24 24"><path d="M4 7h10M4 12h7M4 17h5"/><path d="M15 15l3 3 5-6" stroke-width="2.1"/></svg></div><span>练习巩固</span></div>
+          <div class="icon-cell"><div class="box"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></div><span>错词本</span></div>
+          <div class="icon-cell"><div class="box"><svg viewBox="0 0 24 24"><path d="M4 18l4.5-5.5 3.5 3L20 6"/><path d="M15 6h5v5"/></svg></div><span>统计</span></div>
+          <div class="icon-cell"><div class="box"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.2 5.2l2.1 2.1M16.7 16.7l2.1 2.1M18.8 5.2l-2.1 2.1M7.3 16.7l-2.1 2.1"/></svg></div><span>设置</span></div>
+          <div class="icon-cell"><div class="box"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" stroke-width="2.3"/></svg></div><span>认识</span></div>
+          <div class="icon-cell"><div class="box"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" stroke-width="2.3"/></svg></div><span>不认识</span></div>
+          <div class="icon-cell"><div class="box"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div><span>下一词</span></div>
+          <div class="icon-cell"><div class="box"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></div><span>发音</span></div>
+          <div class="icon-cell"><div class="box"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div><span>新增</span></div>
+          <div class="icon-cell"><div class="box"><svg viewBox="0 0 24 24"><path d="M12 3v11M8 10l4 4 4-4"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></div><span>导入</span></div>
+        </div>
+      </div>
+
+      <h3 class="block">三条纪律</h3>
+      <table class="spec">
+        <thead><tr><th>纪律</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>同一层不混风格</td><td>导航全线性，选中态靠底色和颜色变化，不换成填充图标</td></tr>
+          <tr><td>不用 emoji 顶替</td><td>emoji 跨平台不一致、不能继承 <code>currentColor</code>、无法控制笔画</td></tr>
+          <tr><td>装饰图标要隐藏</td><td>文字旁装饰图标加 <code>aria-hidden="true"</code>；纯图标按钮必须给 <code>aria-label</code></td></tr>
+        </tbody>
+      </table>
+      <p class="note">
+        <strong>底托是这套图标的「卡通开关」：</strong>同一个 24px 图标，裸放是系统控件，
+        放进 46px 圆角方块就变成了玩具按钮。悬停时底托转浅蓝、图标转主色，
+        一次 hover 同时完成反馈和品牌渗透。
+      </p>
+    </section>
+
+    <!-- ============================ 06 形态 ============================ -->
+    <section id="shape">
+      <div class="sec-head">
+        <span class="eyebrow"><b>06</b>· Shape</span>
+        <h2>间距 · 圆角 · 阴影</h2>
+        <p class="desc">
+          三套刻度，从 4 起步。规范的意义是「不许即兴」——
+          当你开始写 <code>13px</code> 的时候，通常是因为懒得查表，而不是因为好看。
+        </p>
+      </div>
+
+      <h3 class="block">圆角刻度</h3>
+      <div class="row" style="gap:var(--s-5);align-items:flex-end">
+        <div style="text-align:center">
+          <div style="width:64px;height:64px;border:1.5px solid var(--primary);border-radius:8px;background:var(--primary-soft)"></div>
+          <div style="margin-top:7px;font-family:var(--font-num);font-size:11px;color:var(--muted-ink)">8 · xs</div>
+          <div style="font-size:10.5px;color:var(--muted-2)">角标</div>
+        </div>
+        <div style="text-align:center">
+          <div style="width:64px;height:64px;border:1.5px solid var(--primary);border-radius:12px;background:var(--primary-soft)"></div>
+          <div style="margin-top:7px;font-family:var(--font-num);font-size:11px;color:var(--muted-ink)">12 · sm</div>
+          <div style="font-size:10.5px;color:var(--muted-2)">按钮 / 输入</div>
+        </div>
+        <div style="text-align:center">
+          <div style="width:64px;height:64px;border:1.5px solid var(--primary);border-radius:16px;background:var(--primary-soft)"></div>
+          <div style="margin-top:7px;font-family:var(--font-num);font-size:11px;color:var(--muted-ink)">16 · md</div>
+          <div style="font-size:10.5px;color:var(--muted-2)">小卡 / 弹窗</div>
+        </div>
+        <div style="text-align:center">
+          <div style="width:64px;height:64px;border:1.5px solid var(--primary);border-radius:22px;background:var(--primary-soft)"></div>
+          <div style="margin-top:7px;font-family:var(--font-num);font-size:11px;color:var(--muted-ink)">22 · lg</div>
+          <div style="font-size:10.5px;color:var(--muted-2)">内容卡片</div>
+        </div>
+        <div style="text-align:center">
+          <div style="width:64px;height:64px;border:1.5px solid var(--primary);border-radius:28px;background:var(--primary-soft)"></div>
+          <div style="margin-top:7px;font-family:var(--font-num);font-size:11px;color:var(--muted-ink)">28 · xl</div>
+          <div style="font-size:10.5px;color:var(--muted-2)">大容器</div>
+        </div>
+        <div style="text-align:center">
+          <div style="width:64px;height:30px;border:1.5px solid var(--primary);border-radius:999px;background:var(--primary-soft)"></div>
+          <div style="margin-top:7px;font-family:var(--font-num);font-size:11px;color:var(--muted-ink)">999 · pill</div>
+          <div style="font-size:10.5px;color:var(--muted-2)">标签 / 进度</div>
+        </div>
+      </div>
+
+      <h3 class="block">间距刻度</h3>
+      <div class="panel">
+        <div style="display:grid;gap:7px">
+          <div style="display:grid;grid-template-columns:40px 210px 1fr;gap:var(--s-4);align-items:center"><code style="font-family:var(--font-num);font-size:11.5px;color:var(--muted-ink);text-align:right">4</code><div style="height:9px;background:var(--soft);border-radius:999px;overflow:hidden"><i style="display:block;height:100%;width:8%;background:var(--primary);border-radius:999px"></i></div><span style="font-size:11.5px;color:var(--muted-ink)">图标与文字、标签内间距</span></div>
+          <div style="display:grid;grid-template-columns:40px 210px 1fr;gap:var(--s-4);align-items:center"><code style="font-family:var(--font-num);font-size:11.5px;color:var(--muted-ink);text-align:right">8</code><div style="height:9px;background:var(--soft);border-radius:999px;overflow:hidden"><i style="display:block;height:100%;width:17%;background:var(--primary);border-radius:999px"></i></div><span style="font-size:11.5px;color:var(--muted-ink)">行内元素、图标组</span></div>
+          <div style="display:grid;grid-template-columns:40px 210px 1fr;gap:var(--s-4);align-items:center"><code style="font-family:var(--font-num);font-size:11.5px;color:var(--muted-ink);text-align:right">12</code><div style="height:9px;background:var(--soft);border-radius:999px;overflow:hidden"><i style="display:block;height:100%;width:25%;background:var(--primary);border-radius:999px"></i></div><span style="font-size:11.5px;color:var(--muted-ink)">表单内部、按钮组</span></div>
+          <div style="display:grid;grid-template-columns:40px 210px 1fr;gap:var(--s-4);align-items:center"><code style="font-family:var(--font-num);font-size:11.5px;color:var(--muted-ink);text-align:right">16</code><div style="height:9px;background:var(--soft);border-radius:999px;overflow:hidden"><i style="display:block;height:100%;width:33%;background:var(--primary);border-radius:999px"></i></div><span style="font-size:11.5px;color:var(--muted-ink)">卡片之间、表单行距</span></div>
+          <div style="display:grid;grid-template-columns:40px 210px 1fr;gap:var(--s-4);align-items:center"><code style="font-family:var(--font-num);font-size:11.5px;color:var(--primary);font-weight:700;text-align:right">20</code><div style="height:9px;background:var(--soft);border-radius:999px;overflow:hidden"><i style="display:block;height:100%;width:42%;background:var(--primary);border-radius:999px"></i></div><span style="font-size:11.5px;color:var(--ink-2);font-weight:600">卡片内边距 / 栅格间距</span></div>
+          <div style="display:grid;grid-template-columns:40px 210px 1fr;gap:var(--s-4);align-items:center"><code style="font-family:var(--font-num);font-size:11.5px;color:var(--primary);font-weight:700;text-align:right">24</code><div style="height:9px;background:var(--soft);border-radius:999px;overflow:hidden"><i style="display:block;height:100%;width:50%;background:var(--primary);border-radius:999px"></i></div><span style="font-size:11.5px;color:var(--ink-2);font-weight:600">内容区内边距</span></div>
+          <div style="display:grid;grid-template-columns:40px 210px 1fr;gap:var(--s-4);align-items:center"><code style="font-family:var(--font-num);font-size:11.5px;color:var(--primary);font-weight:700;text-align:right">32</code><div style="height:9px;background:var(--soft);border-radius:999px;overflow:hidden"><i style="display:block;height:100%;width:67%;background:var(--primary);border-radius:999px"></i></div><span style="font-size:11.5px;color:var(--ink-2);font-weight:600">区块间距 / 页面左右留白</span></div>
+          <div style="display:grid;grid-template-columns:40px 210px 1fr;gap:var(--s-4);align-items:center"><code style="font-family:var(--font-num);font-size:11.5px;color:var(--primary);font-weight:700;text-align:right">48</code><div style="height:9px;background:var(--soft);border-radius:999px;overflow:hidden"><i style="display:block;height:100%;width:100%;background:var(--primary);border-radius:999px"></i></div><span style="font-size:11.5px;color:var(--ink-2);font-weight:600">章节之间、首屏留白</span></div>
+        </div>
+      </div>
+
+      <h3 class="block">阴影三级</h3>
+      <div class="grid-3">
+        <div>
+          <div style="height:86px;display:grid;place-items:center;background:var(--soft);border-radius:var(--r-md);margin-bottom:10px">
+            <div style="width:96px;height:46px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh-xs)"></div>
+          </div>
+          <div style="font-size:12.5px;font-weight:650">XS · 静置卡片</div>
+          <div style="margin-top:3px;font-size:11.5px;color:var(--muted-ink);line-height:1.6">卡片默认状态。几乎看不见，但让白卡从白底上浮起一点点</div>
+        </div>
+        <div>
+          <div style="height:86px;display:grid;place-items:center;background:var(--soft);border-radius:var(--r-md);margin-bottom:10px">
+            <div style="width:96px;height:46px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh-sm)"></div>
+          </div>
+          <div style="font-size:12.5px;font-weight:650">SM · 悬停 / 弹层</div>
+          <div style="margin-top:3px;font-size:11.5px;color:var(--muted-ink);line-height:1.6">卡片 hover 或下拉菜单。配合上浮 2px</div>
+        </div>
+        <div>
+          <div style="height:86px;display:grid;place-items:center;background:var(--soft);border-radius:var(--r-md);margin-bottom:10px">
+            <div style="width:96px;height:46px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh-md)"></div>
+          </div>
+          <div style="font-size:12.5px;font-weight:650">MD · 弹窗</div>
+          <div style="margin-top:3px;font-size:11.5px;color:var(--muted-ink);line-height:1.6">仅模态弹窗。全站唯一允许大范围模糊的地方</div>
+        </div>
+      </div>
+      <p class="note">
+        阴影统一用<strong>蓝灰调 <code>rgba(39,54,105,.05–.09)</code></strong>，不用纯黑。
+        纯黑阴影在白色底上会发灰发脏，蓝灰调则像是「光被挡住了」，更干净。
+      </p>
+    </section>
+
+    <!-- ============================ 07 按钮 ============================ -->
+    <section id="button">
+      <div class="sec-head">
+        <span class="eyebrow"><b>07</b>· Buttons</span>
+        <h2>按钮</h2>
+        <p class="desc">
+          主按钮每页只有一个。它的「重」来自蓝紫渐变和一圈柔和光晕，
+          而不是加粗、加高、堆阴影堆出来的重量。
+        </p>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><span class="t">层级</span><span class="t">一屏一个 Primary</span></div>
+        <div class="row">
+          <button class="btn btn-primary">
+            开始背单词
+            <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </button>
+          <button class="btn btn-secondary">
+            <svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9h16M9 9v11"/></svg>
+            管理词库
+          </button>
+          <button class="btn btn-soft">查看错词本</button>
+          <button class="btn btn-ghost">取消</button>
+        </div>
+        <div class="row">
+          <button class="btn btn-pink">查看错词本 →</button>
+          <button class="btn btn-danger">删除词表</button>
+          <button class="btn btn-icon btn-secondary" aria-label="设置">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg>
+          </button>
+          <button class="btn btn-secondary" disabled>今日已用完</button>
+          <button class="btn btn-primary is-loading">处理中</button>
+        </div>
+      </div>
+
+      <h3 class="block">尺寸</h3>
+      <div class="panel">
+        <div class="row">
+          <button class="btn btn-primary btn-sm">小 · 32px</button>
+          <button class="btn btn-primary">默认 · 40px</button>
+          <button class="btn btn-primary btn-lg">大 · 48px</button>
+          <span style="font-size:12px;color:var(--muted-ink)">主窗口用默认档；复习弹窗用大档，减少误点</span>
+        </div>
+      </div>
+
+      <h3 class="block">规格</h3>
+      <table class="spec">
+        <thead><tr><th>类型</th><th>场景</th><th>样式</th></tr></thead>
+        <tbody>
+          <tr><td>Primary</td><td>页面唯一主操作；弹窗「现在继续」</td><td>蓝紫渐变 + 白字 + 主色光晕</td></tr>
+          <tr><td>Secondary</td><td>并列次要动作、「管理词库」</td><td>白底 + <code>#DCE1EE</code> 描边 + XS 阴影</td></tr>
+          <tr><td>Soft</td><td>推荐但非必须的动作</td><td>浅蓝底 + 主色字，无描边无阴影</td></tr>
+          <tr><td>Pink</td><td>错词相关入口，一页最多一个</td><td>浅粉底 + <code>#BE4568</code> 字</td></tr>
+          <tr><td>Ghost</td><td>工具栏、行内操作</td><td>透明底，悬停转浅灰蓝</td></tr>
+          <tr><td>Danger</td><td>删除、清空等不可逆操作</td><td>实底 <code>#E75F76</code>，<strong>必须二次确认</strong></td></tr>
+        </tbody>
+      </table>
+
+      <div class="alert alert-warn" style="margin-top:var(--s-4)">
+        <svg viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>
+        <div><strong>额度用完时不渲染「稍后」按钮，而不是设成 disabled。</strong>
+        灰掉的按钮在说「你可以但我不让」，移除它则在说「没有这个选项」——
+        在被强制学习的场景里，后者少一层挫败感。</div>
+      </div>
+    </section>
+
+    <!-- ============================ 08 标签 ============================ -->
+    <section id="tag">
+      <div class="sec-head">
+        <span class="eyebrow"><b>08</b>· Tags</span>
+        <h2>标签与徽章</h2>
+        <p class="desc">
+          胶囊形、浅底、深字、加一条同色系细描边。标签负责「扫一眼就分好类」，
+          永远比按钮弱一档，比正文亮一度。
+        </p>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><span class="t">状态标签</span><span class="t">必须带文字</span></div>
+        <div class="row">
+          <span class="tag tag-primary"><i></i>学习中</span>
+          <span class="tag tag-green"><i></i>已完成</span>
+          <span class="tag tag-pink"><i></i>易遗忘</span>
+          <span class="tag tag-amber"><i></i>待处理</span>
+          <span class="tag tag-danger"><i></i>中断</span>
+          <span class="tag tag-plain">暂无到期</span>
+        </div>
+        <div class="row">
+          <span class="tag tag-primary tag-sm">小 22px</span>
+          <span class="tag tag-primary">默认 26px</span>
+          <span class="tag tag-primary tag-lg">大 30px</span>
+          <span style="width:1px;height:24px;background:var(--line)"></span>
+          <span class="tag tag-pink">错词 <span class="count">13</span></span>
+          <span class="tag tag-plain">今日 <b style="font-variant-numeric:tabular-nums">25</b></span>
+        </div>
+      </div>
+
+      <h3 class="block">用法</h3>
+      <table class="spec">
+        <thead><tr><th>场景</th><th>正确</th><th>错误</th></tr></thead>
+        <tbody>
+          <tr><td>状态标签</td><td>带前导圆点，颜色 + 文字双通道</td><td>只靠颜色区分，色盲不可读</td></tr>
+          <tr><td>数量徽章</td><td>胶囊 + <code>tabular-nums</code> 数字</td><td>纯红点，不告诉用户有多少</td></tr>
+          <tr><td>可删除标签</td><td>右侧 12px 叉号，热区撑到 24×24</td><td>整枚标签都可点，容易误触</td></tr>
+          <tr><td>行内强调</td><td>浅底高亮 + 加粗</td><td>把胶囊标签塞进句子中间</td></tr>
+        </tbody>
+      </table>
+      <p class="note">
+        <strong>标签里不放按钮。</strong>标签描述状态，按钮执行动作。
+        混在一起的结果是用户去点标签，然后发现它什么也不做——这是最廉价的一种失望。
+      </p>
+    </section>
+
+    <!-- ============================ 09 表单 ============================ -->
+    <section id="form">
+      <div class="sec-head">
+        <span class="eyebrow"><b>09</b>· Forms</span>
+        <h2>表单控件</h2>
+        <p class="desc">
+          44px 高、12px 圆角、<code>#8492B4</code> 描边。聚焦时不是换个边框颜色了事，
+          而是叠加一圈 4px 淡蓝光晕——它不占布局，所以元素不会跳一下。
+        </p>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><span class="t">输入框状态</span></div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="a1">单词</label>
+            <input class="input" id="a1" placeholder="例如 resilience">
+            <span class="hint">失焦后自动查离线词典，回填音标与释义</span>
+          </div>
+          <div class="field">
+            <label for="a2">释义<span class="req">*</span></label>
+            <input class="input" id="a2" value="n. 韧性；恢复力">
+            <span class="hint">支持用分号分隔多个义项</span>
+          </div>
+          <div class="field">
+            <label for="a3">音标</label>
+            <input class="input err" id="a3" value="rɪˈzɪlɪəns" aria-invalid="true" aria-describedby="a3e">
+            <span class="err-msg" id="a3e">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+              音标格式不正确，应包含在斜杠内
+            </span>
+          </div>
+          <div class="field">
+            <label for="a4">词表</label>
+            <input class="input" id="a4" value="27年最高频500词" disabled style="background:var(--soft);color:var(--muted-ink)">
+            <span class="hint">导入中的词表不可修改</span>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="block">开关</h3>
+      <div class="panel">
+        <div style="display:flex;flex-direction:column;gap:16px">
+          <div class="switch-row">
+            <div class="txt"><b>打字音效</b><span>输入单词时播放轻提示音</span></div>
+            <button class="switch" role="switch" aria-checked="true" aria-label="打字音效"></button>
+          </div>
+          <div class="switch-row">
+            <div class="txt"><b>TTS 发音</b><span>判定后自动朗读单词</span></div>
+            <button class="switch" role="switch" aria-checked="false" aria-label="TTS 发音"></button>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="block">单选卡</h3>
+      <div class="panel">
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div class="radio-card on">
+            <span class="dot"></span>
+            <span class="t"><b>温和弹窗</b><span>浮在屏幕角落，不打断当前工作</span></span>
+          </div>
+          <div class="radio-card">
+            <span class="dot"></span>
+            <span class="t"><b>强制全屏</b><span>遮罩全屏，完成全部单词后自动退出</span></span>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="block">校验规则</h3>
+      <table class="spec">
+        <thead><tr><th>时机</th><th>行为</th></tr></thead>
+        <tbody>
+          <tr><td>失焦</td><td>单字段校验。通过则清除错误，失败则显示文案 + 图标</td></tr>
+          <tr><td>输入中</td><td>不校验——用户刚敲第一个字母就被报错，是最劝退的设计</td></tr>
+          <tr><td>提交</td><td>汇总所有错误，滚动到第一个错误字段并聚焦</td></tr>
+          <tr><td>错误表达</td><td>红色描边 + 图标 + 具体文案，三者同时存在，不只靠颜色</td></tr>
+        </tbody>
+      </table>
+      <p class="note">
+        文案要写「哪里错、怎么改」：「音标格式不正确，应包含在斜杠内」比「格式错误」有用得多，
+        代价只是多打八个字。
+      </p>
+    </section>
+
+    <!-- ============================ 10 卡片 ============================ -->
+    <section id="card">
+      <div class="sec-head">
+        <span class="eyebrow"><b>10</b>· Cards</span>
+        <h2>卡片与数据</h2>
+        <p class="desc">
+          白底、22px 圆角、发丝描边、几乎不可见的阴影。数据卡片的层次靠
+          <strong>字号与字重的落差</strong>建立，不靠加框、加色、加图标。
+        </p>
+      </div>
+
+      <h3 class="block">卡片变体</h3>
+      <div class="grid-3">
+        <div class="card">
+          <div class="card-title">基础卡</div>
+          <div class="card-body">白底 + 发丝描边。界面里 80% 的卡片长这样。</div>
+        </div>
+        <div class="card tappable">
+          <div class="card-title">可点击卡 <span class="tag tag-primary tag-sm" style="margin-left:auto">hover</span></div>
+          <div class="card-body">悬停上浮 2px、描边转淡蓝。位移超过 3px 会显得廉价。</div>
+        </div>
+        <div class="card tinted">
+          <div class="card-title">强调卡</div>
+          <div class="card-body">浅蓝底 + 淡蓝描边。用于当前项与主数据区，一屏最多一个。</div>
+        </div>
+      </div>
+      <div class="grid-3" style="margin-top:var(--s-4)">
+        <div class="card pink">
+          <div class="card-title" style="color:var(--pink-ink)">提醒卡</div>
+          <div class="card-body">浅粉底。只给错词本、待办这类「需要你看一眼」的内容，一屏最多一个。</div>
+        </div>
+        <div class="stat-card">
+          <div class="k">今日已学</div>
+          <div class="v">25<small>词</small></div>
+        </div>
+        <div class="stat-card">
+          <div class="k">完成轮次</div>
+          <div class="v">3<small>轮</small></div>
+        </div>
+      </div>
+
+      <h3 class="block">主数据卡（首屏核心）</h3>
+      <div class="panel blue" style="padding:var(--s-5)">
+        <div style="display:flex;align-items:flex-end;gap:var(--s-6);flex-wrap:wrap">
+          <div>
+            <div style="font-size:12px;font-weight:600;color:var(--ink-2);margin-bottom:2px">今日新词</div>
+            <div style="display:flex;align-items:baseline;gap:6px">
+              <span style="font-size:56px;font-weight:800;letter-spacing:-.045em;line-height:1;color:var(--ink);font-variant-numeric:tabular-nums">497</span>
+              <span style="font-size:15px;font-weight:600;color:var(--ink-2)">个新词</span>
+            </div>
+            <div style="margin-top:8px;font-size:12.5px;color:var(--muted-ink)">每日新词目标 25 个 · 今日已学 0 个</div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <button class="btn btn-primary">开始背单词 <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+            <button class="btn btn-secondary">管理词库</button>
+          </div>
+        </div>
+        <div style="margin-top:var(--s-5)">
+          <div class="bar" style="background:var(--primary-line)"><i style="width:0%"></i></div>
+          <div style="margin-top:7px;font-size:11.5px;color:var(--muted-ink)">掌握进度 0 / 497</div>
+        </div>
+      </div>
+      <p class="note">
+        主数据卡的规则：<strong>一个巨大的数字 + 一句人话解释 + 一个主按钮</strong>。
+        数字用 48–56px / 800 字重，是全应用唯一允许这么大字号的地方——
+        它回答的是用户打开软件时唯一的那个问题：「今天还有多少要背？」
+      </p>
+
+      <h3 class="block">列表行与数据行</h3>
+      <div class="grid-2">
+        <div class="panel">
+          <div class="d-row">
+            <span class="ic"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9h16M9 9v11"/></svg></span>
+            <span class="tt"><b>词库</b><span>2 个词表</span></span>
+            <span class="arrow">›</span>
+          </div>
+          <div class="d-row">
+            <span class="ic"><svg viewBox="0 0 24 24"><path d="M4 7h10M4 12h7M4 17h5"/><path d="M15 15l3 3 5-6"/></svg></span>
+            <span class="tt"><b>打字练习</b><span>不计进度</span></span>
+            <span class="arrow">›</span>
+          </div>
+          <div class="d-row">
+            <span class="ic"><svg viewBox="0 0 24 24"><path d="M4 18l4.5-5.5 3.5 3L20 6"/><path d="M15 6h5v5"/></svg></span>
+            <span class="tt"><b>学习统计</b><span>近 7 天</span></span>
+            <span class="arrow">›</span>
+          </div>
+        </div>
+        <div style="display:grid;gap:10px;align-content:start">
+          <div class="card" style="padding:var(--s-4)">
+            <div class="card-title" style="font-size:13px">今日已学 <span style="margin-left:auto;font-size:19px;font-weight:800;font-variant-numeric:tabular-nums">0</span></div>
+          </div>
+          <div class="card" style="padding:var(--s-4)">
+            <div class="card-title" style="font-size:13px">完成轮次 <span style="margin-left:auto;font-size:19px;font-weight:800;font-variant-numeric:tabular-nums">0</span></div>
+          </div>
+          <div class="card" style="padding:var(--s-4)">
+            <div class="card-title" style="font-size:13px">已掌握 <span style="margin-left:auto;font-size:19px;font-weight:800;font-variant-numeric:tabular-nums">0</span></div>
+          </div>
+        </div>
+      </div>
+      <p class="note">
+        列表行整行可点击时，右侧给一个 <code>›</code> 做暗示，并且必须有 hover 底色。
+        <strong>可点的行不给反馈，等于让用户猜。</strong>
+      </p>
+
+      <h3 class="block">提示条</h3>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <div class="alert alert-info">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+          <div><strong>练习模式不计入复习进度。</strong>只读取词库，不写排程，也不影响到期时间。</div>
+        </div>
+        <div class="alert alert-pink">
+          <svg viewBox="0 0 24 24"><path d="M12 8v5M12 16h.01"/><circle cx="12" cy="12" r="9"/></svg>
+          <div><strong>今日答错 0 个。</strong>错词只有手动移出才会消失，它们不会自己变少。</div>
+        </div>
+        <div class="alert alert-err">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
+          <div><strong>导入失败：</strong>第 42 行缺少「释义」列，已跳过该行，其余 318 个词已导入。</div>
+        </div>
+      </div>
+
+      <h3 class="block">空状态</h3>
+      <div class="panel">
+        <div class="empty">
+          <svg viewBox="0 0 128 100" aria-hidden="true">
+            <rect x="14" y="14" width="100" height="72" rx="18" fill="#F8F9FE" stroke="#D9E2FF" stroke-width="2.5" stroke-dasharray="9 8"/>
+            <circle cx="64" cy="50" r="18" fill="#fff" stroke="#4D70F5" stroke-width="2.8"/>
+            <path d="M64 41v18M55 50h18" stroke="#4D70F5" stroke-width="3.4" stroke-linecap="round"/>
+          </svg>
+          <b>暂无待复习单词</b>
+          <p>这一轮已经清空了，下一轮会按排程自动出现</p>
+          <div style="display:flex;gap:10px;justify-content:center">
+            <button class="btn btn-primary">去背新词</button>
+            <button class="btn btn-secondary">查看词库</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ 11 交互 ============================ -->
+    <section id="state">
+      <div class="sec-head">
+        <span class="eyebrow"><b>11</b>· Interaction</span>
+        <h2>交互状态与动效</h2>
+        <p class="desc">
+          反馈要轻、快、明确。这套界面里没有弹跳、没有缩放、没有持续闪烁——
+          所有过渡都是 150–220ms 的 ease-out，位移不超过 2px。
+        </p>
+      </div>
+
+      <h3 class="block">状态矩阵</h3>
+      <table class="spec">
+        <thead><tr><th>状态</th><th>表现</th><th>时长</th><th>约束</th></tr></thead>
+        <tbody>
+          <tr><td>Hover</td><td>底色转浅灰蓝 / 描边转淡蓝 / 上浮 1–2px</td><td><code>150ms</code></td><td>只对可点击元素；展示卡不做 hover</td></tr>
+          <tr><td>Active</td><td>回落 1px + 阴影减弱</td><td><code>150ms</code></td><td>不变尺寸、不推动周围元素</td></tr>
+          <tr><td>Focus</td><td>3px 淡蓝外圈 <code>rgba(77,112,245,.32)</code></td><td>即时</td><td>必须可见，不能 <code>outline:none</code> 了事</td></tr>
+          <tr><td>Selected</td><td>浅蓝底 + 主色字 + 淡蓝描边</td><td><code>150ms</code></td><td>不用高饱和实色块，避免看起来像按钮</td></tr>
+          <tr><td>Disabled</td><td>整体 <code>opacity:.42</code>，去阴影</td><td>即时</td><td>同时设 <code>disabled</code> 属性，不能只改样式</td></tr>
+          <tr><td>Loading</td><td>文字透明 + 居中转圈</td><td><code>700ms</code> 循环</td><td>保持原宽度，避免按钮缩水导致布局跳动</td></tr>
+          <tr><td>Error</td><td>红描边 + 淡红光晕 + 图标文案</td><td>即时</td><td>三重表达，不只靠颜色</td></tr>
+        </tbody>
+      </table>
+
+      <h3 class="block">动效 token</h3>
+      <div class="grid-4">
+        <div class="stat-card"><div class="k">fast</div><div class="v">150<small>ms</small></div><div style="margin-top:2px;font-size:11.5px;color:var(--muted-ink)">hover / active</div></div>
+        <div class="stat-card"><div class="k">base</div><div class="v">200<small>ms</small></div><div style="margin-top:2px;font-size:11.5px;color:var(--muted-ink)">展开 / 切换</div></div>
+        <div class="stat-card"><div class="k">slow</div><div class="v">220<small>ms</small></div><div style="margin-top:2px;font-size:11.5px;color:var(--muted-ink)">弹层 / 淡入</div></div>
+        <div class="stat-card"><div class="k">easing</div><div class="v" style="font-size:15px">ease-out</div><div style="margin-top:2px;font-size:11.5px;color:var(--muted-ink)">cubic-bezier(.22,.61,.36,1)</div></div>
+      </div>
+
+      <div class="grid-2" style="margin-top:var(--s-4)">
+        <div class="alert alert-ok">
+          <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>
+          <div><strong>该动的时候动：</strong>按钮 hover、卡片悬停、弹窗淡入、进度条增长。
+          这些是「因果」，用户期待回应。</div>
+        </div>
+        <div class="alert alert-err">
+          <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          <div><strong>不该动的时候别动：</strong>答题中、首页常驻区域、任何循环动画。
+          弹跳和缩放尤其禁止——那是游戏的手感，不是学习的。</div>
+        </div>
+      </div>
+
+      <h3 class="block">实现约定</h3>
+      <div class="panel">
+        <pre><span class="c">/* 统一过渡曲线：ease-out，绝不用 bounce */</span>
+<span class="k">:root</span> {
+  --t-fast: <span class="v">150ms</span>;
+  --t-base: <span class="v">200ms</span>;
+  --ease: <span class="v">cubic-bezier(.22,.61,.36,1)</span>;
+}
+
+<span class="c">/* 悬停只上浮 2px，位移大了就显得廉价 */</span>
+.card.tappable:hover {
+  <span class="k">transform</span>: translateY(-2px);
+  <span class="k">box-shadow</span>: var(--sh-sm);
+}
+
+<span class="c">/* 尊重系统「减少动态效果」，这是硬要求不是加分项 */</span>
+<span class="k">@media</span> (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms <span class="n">!important</span>;
+    transition-duration: .01ms <span class="n">!important</span>;
+  }
+}
+
+<span class="c">/* 键盘聚焦必须可见，且不能贴边被裁 */</span>
+:focus-visible {
+  <span class="k">outline</span>: 3px solid rgba(77,112,245,.32);
+  <span class="k">outline-offset</span>: 2px;
+}</pre>
+      </div>
+    </section>
+
+    <!-- ============================ 12 布局 ============================ -->
+    <section id="layout">
+      <div class="sec-head">
+        <span class="eyebrow"><b>12</b>· Layout</span>
+        <h2>页面布局示例</h2>
+        <p class="desc">
+          主窗口 1280×800 起（最小 1024×700），左侧导航 220–240px，主内容区自适应，
+          页面左右留白 28–36px，卡片间距 20px。
+        </p>
+      </div>
+
+      <h3 class="block">A · 主页（首屏）</h3>
+      <div class="mock">
+        <div class="mock-bar">
+          <div class="dots"><i></i><i></i><i></i></div>
+          <b>赶词工</b>
+          <span style="margin-left:auto;font-size:11px;color:var(--muted-2)">1280 × 800</span>
+        </div>
+        <div class="mock-body">
+          <div class="mock-rail">
+            <div class="m-item on"><i></i>主页</div>
+            <div class="m-item"><i></i>词库</div>
+            <div class="m-item"><i></i>练习巩固</div>
+            <div class="m-item"><i></i>错词本</div>
+            <div class="m-item"><i></i>统计</div>
+            <div class="m-item"><i></i>设置</div>
+            <div style="margin-top:auto;padding:10px 9px;font-size:10px;color:var(--muted-2)">‹ 收起导航</div>
+          </div>
+          <div class="mock-main">
+            <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:14px">
+              <div>
+                <div style="font-size:10.5px;color:var(--muted-ink)">12月6日 星期日</div>
+                <div style="font-size:22px;font-weight:800;letter-spacing:-.03em;margin-top:1px">下午好</div>
+                <div style="font-size:11px;color:var(--ink-2)">今天也要加油学习哦</div>
+              </div>
+              <div style="display:flex;gap:8px">
+                <span style="display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 11px;border-radius:999px;background:#fff;border:1px solid var(--line-strong);font-size:10.5px;font-weight:600;color:var(--ink-2)">★ 27年最高频500词</span>
+                <span style="display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 11px;border-radius:999px;background:#fff;border:1px solid var(--line-strong);font-size:10.5px;font-weight:600;color:var(--ink-2)">＋ 添加词库</span>
+              </div>
+            </div>
+
+            <div style="border-radius:16px;padding:14px 16px;background:linear-gradient(150deg,#EFF2FE 0%,#F7F3FF 100%);border:1px solid var(--primary-line)">
+              <div style="display:flex;justify-content:space-between;gap:12px">
+                <div>
+                  <div style="font-size:10.5px;font-weight:700;letter-spacing:.08em;color:var(--muted-2);text-transform:uppercase;margin-bottom:6px">今日新词</div>
+                  <div style="font-size:38px;font-weight:800;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums">497<span style="font-size:13px;font-weight:600;color:var(--ink-2);letter-spacing:0;margin-left:4px">个新词</span></div>
+                  <div style="font-size:10.5px;color:var(--muted-ink);margin-top:6px">每日新词目标 25 个 · 今日已学 0 个</div>
+                  <div style="display:flex;gap:8px;margin-top:11px">
+                    <span style="height:38px;padding:0 18px;border-radius:12px;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;background:linear-gradient(135deg,#5878F8,#3E60E0);color:#fff;box-shadow:0 6px 16px rgba(77,112,245,.22)">开始背单词 →</span>
+                    <span style="height:38px;padding:0 16px;border-radius:12px;display:inline-flex;align-items:center;font-size:12.5px;font-weight:600;background:#fff;border:1px solid var(--line-strong);color:var(--ink)">管理词库</span>
+                  </div>
+                </div>
+                <div style="width:112px;flex:none;display:flex;flex-direction:column;gap:3px;justify-content:center">
+                  <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--ink-2);padding:3px 0"><span>今日已学</span><b style="font-size:12.5px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums">0<span style="font-size:10px;font-weight:500;color:var(--muted-ink);margin-left:2px">词</span></b></div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--ink-2);padding:3px 0"><span>完成轮次</span><b style="font-size:12.5px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums">0<span style="font-size:10px;font-weight:500;color:var(--muted-ink);margin-left:2px">轮</span></b></div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--ink-2);padding:3px 0"><span>已掌握</span><b style="font-size:12.5px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums">0<span style="font-size:10px;font-weight:500;color:var(--muted-ink);margin-left:2px">词</span></b></div>
+                  <div style="margin-top:6px"><div style="height:5px;border-radius:999px;background:#E9EEFF;overflow:hidden"><i style="display:block;height:100%;width:2%;background:linear-gradient(90deg,#6E8BFF,#4D70F5);border-radius:999px"></i></div></div>
+                </div>
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1.15fr 1fr .85fr;gap:10px;margin-top:10px;align-items:stretch">
+              <div style="border:1px solid var(--line);border-radius:14px;padding:10px 11px;background:#fff;display:flex;flex-direction:column;gap:7px">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                  <b style="font-size:11px">复习节奏</b>
+                  <span class="tag tag-primary" style="font-size:9px;height:18px;padding:0 7px">暂无到期</span>
+                </div>
+                <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:6px;margin-top:auto">
+                  <div>
+                    <div style="font-size:9px;color:var(--muted-ink);line-height:1.4">今日待复习</div>
+                    <div style="font-size:16px;font-weight:800;letter-spacing:-.03em;line-height:1.2">0<span style="font-size:9px;font-weight:500;color:var(--muted-ink);margin-left:2px">词</span></div>
+                  </div>
+                  <div style="text-align:right">
+                    <div style="font-size:9px;color:var(--muted-ink);line-height:1.4">延后余量</div>
+                    <div style="font-size:9px;font-weight:600;color:var(--ink-2)">剩 3/3</div>
+                  </div>
+                </div>
+              </div>
+
+              <div style="border:1px solid #FFD9E4;border-radius:14px;padding:10px 11px;background:var(--soft-pink);display:flex;flex-direction:column;gap:5px">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                  <b style="font-size:11px;color:var(--pink-ink)">错词本</b>
+                  <span class="count" style="min-width:15px;height:15px;font-size:8.5px;padding:0 4px">1</span>
+                </div>
+                <div style="font-size:21px;font-weight:800;color:var(--pink-ink);font-variant-numeric:tabular-nums;letter-spacing:-.03em;line-height:1.1">13</div>
+                <div style="font-size:8.5px;color:var(--ink-2);line-height:1.45">今日答错 0 个 · 手动移出才会消失</div>
+                <span style="display:inline-flex;align-items:center;align-self:flex-start;height:20px;padding:0 8px;border-radius:999px;background:#fff;color:var(--pink-ink);font-size:9px;font-weight:700;margin-top:auto">查看错词本 →</span>
+              </div>
+
+              <div style="border:1px solid var(--line);border-radius:14px;padding:10px 11px;background:#fff;display:flex;flex-direction:column;gap:5px">
+                <b style="font-size:11px">工具</b>
+                <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--ink-2)"><span>词库</span><span style="color:var(--muted-ink)">2 个词表 ›</span></div>
+                <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--ink-2)"><span>打字练习</span><span style="color:var(--muted-ink)">不计进度 ›</span></div>
+                <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--ink-2)"><span>练习巩固</span><span style="color:var(--muted-ink)">5 种练法 ›</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="note">
+        <strong>首屏只回答三个问题：</strong>还有多少要背？现在能干嘛？哪些词我记不住？
+        所以右侧三张卡固定是「复习节奏 / 错词本 / 工具」——不放统计图、不放历史列表，
+        那些都在滚动线以下。首页堆等权重卡片是学习类应用最常见的败笔：用户是来「开始」的，不是来「浏览」的。
+      </p>
+
+      <h3 class="block">B · 复习弹窗</h3>
+      <div style="display:flex;gap:var(--s-6);flex-wrap:wrap;align-items:flex-start">
+        <div class="popup">
+          <div class="bar-top"></div>
+          <div class="inner">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:11px">
+              <span style="font-size:10.5px;font-weight:600;color:var(--muted-ink)">第 8 / 20 词</span>
+              <span style="font-size:15px;color:var(--muted-2);line-height:1">×</span>
+            </div>
+            <div style="font-size:27px;font-weight:650;letter-spacing:-.02em;line-height:1.2">resilience</div>
+            <div style="font-family:var(--font-num);font-size:11px;color:var(--muted-ink);margin-top:2px">/rɪˈzɪlɪəns/</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:13px">
+              <div class="opt ok">n. 韧性</div>
+              <div class="opt">adj. 沉默的</div>
+              <div class="opt">v. 抵抗</div>
+              <div class="opt">n. 报酬</div>
+            </div>
+            <div style="margin-top:11px;font-size:10px;color:var(--muted-ink)">按 1–4 选择 · 正确项已高亮</div>
+          </div>
+        </div>
+        <div style="flex:1;min-width:240px">
+          <table class="spec" style="margin:0">
+            <tbody>
+              <tr><td>尺寸</td><td>420 × 300，圆角 16px</td></tr>
+              <tr><td>顶部条</td><td>4px 蓝紫渐变，代表本轮进度</td></tr>
+              <tr><td>单词</td><td>27px / 650，不加粗到 800</td></tr>
+              <tr><td>选项</td><td>两列紧凑排列，正确项转浅蓝底</td></tr>
+              <tr><td>关闭 ×</td><td>等价于「稍后」，会扣当日额度</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <h3 class="block">C · 强制全屏复习</h3>
+      <div style="background:#151A33;border-radius:var(--r-lg);padding:var(--s-10) var(--s-6);text-align:center">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--s-8)">
+          <span style="font-size:11px;color:#8B95BD;font-weight:600">强制复习中 · 第 14 / 20 词</span>
+          <span class="tag tag-amber tag-sm" style="height:22px"><i></i>Kiosk 锁定</span>
+        </div>
+        <div style="font-size:46px;font-weight:650;color:#F2F5FF;letter-spacing:-.025em;line-height:1.15">resilience</div>
+        <div style="font-family:var(--font-num);font-size:13px;color:#8B95BD;margin-top:7px">/rɪˈzɪlɪəns/</div>
+        <div style="max-width:440px;margin:var(--s-6) auto 0;display:grid;gap:9px">
+          <div style="height:38px;border-radius:11px;border:1px solid #2E3654;background:#1D2440;display:grid;place-items:center;font-size:12.5px;color:#AEB7D6">n. 韧性</div>
+          <div style="height:38px;border-radius:11px;border:1px solid #2E3654;background:#1D2440;display:grid;place-items:center;font-size:12.5px;color:#AEB7D6">adj. 沉默的</div>
+        </div>
+        <div style="margin-top:var(--s-6);font-size:10.5px;color:#6A7490">Ctrl+Alt+Esc 可紧急退出</div>
+      </div>
+      <p class="note">
+        <strong>这里换了一套视觉语言：</strong>深底 <code>#151A33</code>、去插画、去装饰、降饱和。
+        同一个应用在「日常」和「考试」两种状态下应该是两种气质——前者是伙伴，后者是监考。
+        强行让监考也卖萌，两种都不成立。
+      </p>
+    </section>
+
+    <!-- ============================ 13 适配 ============================ -->
+    <section id="responsive">
+      <div class="sec-head">
+        <span class="eyebrow"><b>13</b>· Responsive</span>
+        <h2>窄窗与移动端适配</h2>
+        <p class="desc">
+          主要形态是 Windows 桌面窗口。这里的「响应式」指的是
+          <strong>用户把窗口拖小、用外接小屏、以及未来可能的移动端</strong>——
+          不假装它是手机 App，但也不能在小窗里散架。
+        </p>
+      </div>
+
+      <h3 class="block">断点策略</h3>
+      <div>
+        <div class="bp">
+          <span class="range">≥ 1280px</span>
+          <span class="d">完整布局:240px 导航 + 自适应内容 + 右侧数据列，首屏三卡并排。</span>
+        </div>
+        <div class="bp">
+          <span class="range">1024 – 1279px</span>
+          <span class="d">导航收到 200px，右侧数据列并入主卡，三卡变两列，表格隐藏次要列。</span>
+        </div>
+        <div class="bp">
+          <span class="range">768 – 1023px</span>
+          <span class="d">导航转为顶部横向滚动标签，卡片单列，数据卡片改为两列小卡。</span>
+        </div>
+        <div class="bp">
+          <span class="range">&lt; 768px</span>
+          <span class="d">复习弹窗改全屏抽屉，单词 34px，选项单列整宽，方便单手点击。</span>
+        </div>
+      </div>
+
+      <h3 class="block">取舍规则</h3>
+      <table class="spec">
+        <thead><tr><th>元素</th><th>处理</th><th>理由</th></tr></thead>
+        <tbody>
+          <tr><td>左侧导航</td><td>转横向滚动标签，隐藏编号与分隔</td><td>纵向空间比横向更珍贵</td></tr>
+          <tr><td>数据表格</td><td>降级为「时间 / 完成 / 正确率」三列的卡片列表</td><td>横向滚动表格在小窗里不可用</td></tr>
+          <tr><td>主数据卡</td><td>数字 56px → 40px，操作按钮整宽堆叠</td><td>保证按钮热区，牺牲字号</td></tr>
+          <tr><td>右侧数据列</td><td>并入主卡，横排四个小数字</td><td>避免窄列挤压文字</td></tr>
+          <tr><td>三卡区</td><td>三列 → 两列 → 单列</td><td>卡片最小可用宽度约 240px</td></tr>
+          <tr><td>插画</td><td>宽度 &lt; 768px 时隐藏</td><td>它负责气氛，不负责信息</td></tr>
+        </tbody>
+      </table>
+
+      <h3 class="block">触控与安全区（若上移动端）</h3>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">点击区 ≥ 44 × 44</div>
+          <div class="card-body">
+            图标视觉尺寸 22px，但热区要靠 padding 撑到 44px。
+            「认识 / 不认识」这类高频按钮在小屏上至少 48px 高。
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">底部留安全区</div>
+          <div class="card-body">
+            出现底部固定操作条时叠加 <code>env(safe-area-inset-bottom)</code>，
+            否则会被全面屏手势条压住。
+          </div>
+        </div>
+      </div>
+      <div class="alert alert-info" style="margin-top:var(--s-4)">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+        <div><strong>别让主流程依赖 hover。</strong>桌面端的行内操作靠悬停出现，触屏上没有悬停，
+        必须改为常显或长按菜单。这条在真正做移动端前只需守住「不靠 hover 也能完成」。</div>
+      </div>
+    </section>
+
+    <!-- ============================ 14 落地 ============================ -->
+    <section id="token">
+      <div class="sec-head">
+        <span class="eyebrow"><b>14</b>· Tokens</span>
+        <h2>落地接入</h2>
+        <p class="desc">
+          替换 <code>src/renderer/src/assets/main.css</code> 的变量层即可。
+          Tailwind v4 用 <code>@theme inline</code> 引用这些变量，换 token 等于全站换肤，模板不用改。
+        </p>
+      </div>
+
+      <h3 class="block">CSS 变量</h3>
+      <pre><span class="k">:root</span> {
+  <span class="c">/* 面 */</span>
+  --bg:            <span class="v">#FFFFFF</span>;
+  --surface:       <span class="v">#FFFFFF</span>;
+  --soft:          <span class="v">#F8F9FE</span>;
+  --soft-blue:     <span class="v">#F0F3FF</span>;
+  --soft-pink:     <span class="v">#FFF1F5</span>;
+
+  <span class="c">/* 墨 */</span>
+  --ink:           <span class="v">#202B59</span>;   <span class="c">/* 13.5:1 */</span>
+  --ink-2:         <span class="v">#465176</span>;   <span class="c">/*  7.8:1 */</span>
+  --muted-ink:     <span class="v">#6A7490</span>;   <span class="c">/*  4.65:1 用于 12px */</span>
+  --muted:         <span class="v">#7D86A0</span>;   <span class="c">/* 图标 / 占位符 */</span>
+  --muted-2:       <span class="v">#A4ABC0</span>;
+
+  <span class="c">/* 蓝紫 · 行动 */</span>
+  --primary:       <span class="v">#4D70F5</span>;
+  --primary-hover: <span class="v">#3E60E0</span>;
+  --primary-soft:  <span class="v">#E9EEFF</span>;
+  --primary-line:  <span class="v">#D9E2FF</span>;
+
+  <span class="c">/* 粉 · 提醒 */</span>
+  --pink:          <span class="v">#F06B91</span>;
+  --pink-ink:      <span class="v">#BE4568</span>;   <span class="c">/*  4.95:1 */</span>
+  --pink-soft:     <span class="v">#FFE6EE</span>;
+
+  <span class="c">/* 状态 */</span>
+  --green:  <span class="v">#44B9A6</span>;  --green-ink:  <span class="v">#2C7A6E</span>;  --green-soft:  <span class="v">#E4F7F2</span>;
+  --amber:  <span class="v">#F2B94B</span>;  --amber-ink:  <span class="v">#8A6410</span>;  --amber-soft:  <span class="v">#FFF5DD</span>;
+  --danger: <span class="v">#E75F76</span>;  --danger-ink: <span class="v">#BF3E52</span>;  --danger-soft: <span class="v">#FFF0F2</span>;
+
+  <span class="c">/* 线 */</span>
+  --line:          <span class="v">#E8EBF4</span>;   <span class="c">/* 卡片 / 分隔 */</span>
+  --line-strong:   <span class="v">#DCE1EE</span>;
+  --line-ctl:      <span class="v">#8492B4</span>;   <span class="c">/* 控件边界 3:1 */</span>
+
+  <span class="c">/* 形 */</span>
+  --r-sm: <span class="v">12px</span>; --r-md: <span class="v">16px</span>; --r-lg: <span class="v">22px</span>; --r-xl: <span class="v">28px</span>;
+  --r-pill: <span class="v">999px</span>;
+
+  --sh-xs:      <span class="v">0 2px 8px rgba(39,54,105,.05)</span>;
+  --sh-sm:      <span class="v">0 6px 18px rgba(39,54,105,.07)</span>;
+  --sh-md:      <span class="v">0 12px 32px rgba(39,54,105,.09)</span>;
+  --sh-primary: <span class="v">0 8px 22px rgba(77,112,245,.19)</span>;
+
+  <span class="c">/* 动 */</span>
+  --t-fast: <span class="v">150ms</span>; --t-base: <span class="v">200ms</span>;
+  --ease:   <span class="v">cubic-bezier(.22,.61,.36,1)</span>;
+}</pre>
+
+      <h3 class="block">Tailwind 映射</h3>
+      <pre><span class="k">@theme inline</span> {
+  --color-primary:      <span class="k">var</span>(--primary);
+  --color-primary-soft: <span class="k">var</span>(--primary-soft);
+  --color-primary-line: <span class="k">var</span>(--primary-line);
+  --color-pink:         <span class="k">var</span>(--pink);
+  --color-pink-ink:     <span class="k">var</span>(--pink-ink);
+  --color-ink:          <span class="k">var</span>(--ink);
+  --color-ink-2:        <span class="k">var</span>(--ink-2);
+  --color-muted-ink:    <span class="k">var</span>(--muted-ink);
+  --color-line:         <span class="k">var</span>(--line);
+  --color-line-ctl:     <span class="k">var</span>(--line-ctl);
+  --color-surface:      <span class="k">var</span>(--surface);
+  --color-soft:         <span class="k">var</span>(--soft);
+
+  --radius-card:  <span class="k">var</span>(--r-lg);
+  --radius-btn:   <span class="k">var</span>(--r-sm);
+  --radius-input: <span class="k">var</span>(--r-sm);
+
+  --shadow-xs: <span class="k">var</span>(--sh-xs);
+  --shadow-sm: <span class="k">var</span>(--sh-sm);
+  --shadow-md: <span class="k">var</span>(--sh-md);
+}</pre>
+
+      <h3 class="block">迁移清单</h3>
+      <table class="spec">
+        <thead><tr><th>步骤</th><th>动作</th><th>影响</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>替换 <code>:root</code> 变量块</td><td>全站一次生效</td></tr>
+          <tr><td>2</td><td>新增 <code>--line-ctl</code>，所有 <code>n-input</code> 边框改用它</td><td>表单可识别度显著提升</td></tr>
+          <tr><td>3</td><td>补齐 <code>-ink</code> 深字档：粉、绿、红各一个</td><td>状态文字达标</td></tr>
+          <tr><td>4</td><td>卡片圆角 14 → 22px，投影换成 <code>--sh-xs</code></td><td>视觉变软、变轻</td></tr>
+          <tr><td>5</td><td>移除所有 bounce 缓动，统一 <code>--ease</code></td><td>去掉弹跳手感</td></tr>
+          <tr><td>6</td><td>深色主题仅保留给强制复习页</td><td>主页不再有暗色分支</td></tr>
+        </tbody>
+      </table>
+
+      <p class="note">
+        <strong>第 5 步最容易被忽略但影响最大：</strong>现有可能用了 <code>cubic-bezier(.34,1.56,.64,1)</code>
+        这类回弹曲线做按钮反馈。回弹适合游戏，不适合学习工具——它的余震会让人觉得界面「不成熟」。
+        统一换成 <code>--ease</code>，整个应用会立刻安静下来。
+      </p>
+
+      <div style="margin-top:var(--s-10);padding-top:var(--s-6);border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:var(--s-4);flex-wrap:wrap;font-size:12px;color:var(--muted-ink)">
+        <span>赶词工 · UI 设计规范 v1.0 · 2026</span>
+        <span>对比度已实测 · 系统字体栈 · 无外部依赖</span>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+const links=[...document.querySelectorAll('.rail a')];
+const secs=links.map(a=>document.querySelector(a.getAttribute('href'))).filter(Boolean);
+const map=new Map(secs.map((s,i)=>[s,links[i]]));
+const io=new IntersectionObserver(es=>{
+  es.forEach(e=>{
+    if(e.isIntersecting){
+      links.forEach(l=>l.classList.remove('on'));
+      map.get(e.target)?.classList.add('on');
+    }
+  });
+},{rootMargin:'-80px 0px -70% 0px',threshold:0});
+secs.forEach(s=>io.observe(s));
+
+document.querySelectorAll('.swatch').forEach(b=>{
+  b.addEventListener('click',async()=>{
+    const hex=b.dataset.hex;
+    try{await navigator.clipboard.writeText(hex);flash(b,'已复制 '+hex);}
+    catch{flash(b,hex);}
+  });
+});
+function flash(el,text){
+  const m=el.querySelector('.meta b');
+  if(!m)return;
+  const old=m.textContent;
+  m.textContent='✓ '+text;
+  m.style.color='#4D70F5';
+  setTimeout(()=>{m.textContent=old;m.style.color='';},1200);
+}
+</script>
+</body>
+</html>

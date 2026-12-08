@@ -3,159 +3,292 @@
 /*
  * 主题令牌走 CSS 变量：Tailwind v4 用 @theme inline 生成「引用变量」的工具类，
  * 运行时切 data-theme 就能连同 bg-brand / text-ink 这些工具类一起换肤。
+ * 规范 v1.0：白色负责呼吸，蓝紫负责行动，粉色负责提醒。
  */
 @theme inline {
   --color-brand: var(--brand);
   --color-brand-fill: var(--brand-fill);
   --color-on-brand: var(--on-brand);
   --color-brand-press: var(--brand-press);
+  --color-primary: var(--primary);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-line: var(--primary-line);
   --color-accent: var(--accent);
   --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-pink: var(--pink);
+  --color-pink-ink: var(--pink-ink);
+  --color-pink-soft: var(--pink-soft);
+  --color-green: var(--green);
+  --color-green-ink: var(--green-ink);
+  --color-green-soft: var(--green-soft);
+  --color-amber: var(--amber);
+  --color-amber-ink: var(--amber-ink);
+  --color-amber-soft: var(--amber-soft);
   --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
   --color-muted: var(--muted);
+  --color-muted-ink: var(--muted-ink);
+  --color-muted-2: var(--muted-2);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-line-ctl: var(--line-ctl);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-raised: var(--raised);
+  --color-soft: var(--soft);
+  --color-soft-blue: var(--soft-blue);
+  --color-soft-pink: var(--soft-pink);
   --color-canvas: var(--canvas);
   --color-canvas-dark: var(--canvas-dark);
 
-  --font-sans: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
-  --font-term: ui-serif, Georgia, 'Times New Roman', serif;
+  --font-sans: 'MiSans', 'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif;
+  --font-term: 'MiSans', 'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'PingFang SC', system-ui, sans-serif;
 
-  --radius-card: 14px;
+  --radius-card: 22px;
   --radius-pop: 16px;
 
-  --shadow-review: 0 18px 48px rgb(9 13 11 / 0.2);
-  --shadow-pop: 0 20px 60px rgb(9 13 11 / 0.3);
+  --shadow-xs: var(--sh-xs);
+  --shadow-sm: var(--sh-sm);
+  --shadow-soft: var(--sh-xs);
+  --shadow-review: 0 18px 48px rgb(39 54 105 / 0.14);
+  --shadow-pop: 0 20px 60px rgb(39 54 105 / 0.18);
 }
 
 :root {
-  --brand: #1d5b43;
-  --brand-fill: #1d5b43;
-  --brand-press: #143f2f;
-  --on-brand: #ffffff;
-  --accent: #c2792c;
-  --danger: #b23a3a;
-  --ink: #1c241f;
-  --muted: #6e7a72;
-  --line: #e4dfd3;
-  --surface: #fffdf8;
-  --surface-2: #faf5ea;
+  /* 面：白纸 */
+  --bg: #ffffff;
+  --canvas: #f8f9fe;
+  --surface: #ffffff;
+  --surface-2: #f8f9fe;
   --raised: #ffffff;
-  --canvas: #f4f1e9;
-  --canvas-dark: color-mix(in srgb, var(--brand-fill) 16%, #0f1a15);
-  --scrollbar: #d7d0c2;
-  --scrollbar-hover: #c3bbaa;
-  --shadow-soft: 0 1px 2px rgb(28 36 31 / 0.03);
+  --soft: #f8f9fe;
+  --soft-blue: #f0f3ff;
+  --soft-pink: #fff1f5;
+  --soft-lav: #f5f2ff;
+  --soft-green: #ecfaf7;
+
+  /* 墨：三档正文 + 图标档 */
+  --ink: #202b59;
+  --ink-2: #465176;
+  --muted: #7d86a0;
+  --muted-ink: #6a7490;
+  --muted-2: #a4abc0;
+
+  /* 蓝紫 · 行动（品牌色由主题色覆盖，语义派生自动跟随） */
+  --brand: #4d70f5;
+  --brand-fill: #4d70f5;
+  --brand-press: #3e60e0;
+  --on-brand: #ffffff;
+  --primary: var(--brand);
+  --primary-hover: var(--brand-press);
+  --primary-press: #3352c4;
+  --primary-soft: color-mix(in srgb, var(--brand) 10%, #ffffff);
+  --primary-line: color-mix(in srgb, var(--brand) 20%, #ffffff);
+
+  /* 粉 · 提醒 */
+  --pink: #f06b91;
+  --pink-ink: #be4568;
+  --pink-soft: #ffe6ee;
+
+  /* 状态 */
+  --green: #44b9a6;
+  --green-ink: #2c7a6e;
+  --green-soft: #e4f7f2;
+  --amber: #f2b94b;
+  --amber-ink: #8a6410;
+  --amber-soft: #fff5dd;
+  --danger: #e75f76;
+  --danger-ink: #bf3e52;
+  --danger-soft: #fff0f2;
+  --accent: #8a6410;
+
+  /* 线：装饰 / 交互分两档 */
+  --line: #e8ebf4;
+  --line-strong: #dce1ee;
+  --line-ctl: #8492b4;
+
+  /* 形 */
+  --r-xs: 8px;
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 22px;
+  --r-xl: 28px;
+  --r-pill: 999px;
+  --sh-xs: 0 2px 8px rgb(39 54 105 / 0.05);
+  --sh-sm: 0 6px 18px rgb(39 54 105 / 0.07);
+  --sh-md: 0 12px 32px rgb(39 54 105 / 0.09);
+  --sh-primary: 0 8px 22px color-mix(in srgb, var(--brand) 26%, transparent);
+
+  /* 动：ease-out，不弹跳 */
+  --t-fast: 150ms;
+  --t-base: 200ms;
+  --t-slow: 220ms;
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  --scrollbar: #dfe4f3;
+  --scrollbar-hover: #c9d1ea;
+  --shadow-soft: var(--sh-xs);
   --skin-strength: 0.6;
   color-scheme: light;
 }
 
 html[data-theme='dark'] {
-  --brand: #83c9a7;
-  --brand-fill: #2f7a5c;
-  --brand-press: #3c8f6d;
-  --on-brand: #f5fbf7;
-  --accent: #e0a45e;
-  --danger: #e07b7b;
-  --ink: #e9eee9;
-  --muted: #9baba1;
-  /* 暗色面由主题色轻轻染色，换色时卡片底色跟着走，而不是固定墨绿 */
-  --line: color-mix(in srgb, var(--brand-fill) 22%, #262b28);
-  --surface: color-mix(in srgb, var(--brand-fill) 13%, #121716);
-  --surface-2: color-mix(in srgb, var(--brand-fill) 16%, #141a18);
-  --raised: color-mix(in srgb, var(--brand-fill) 16%, #202522);
-  --canvas: color-mix(in srgb, var(--brand-fill) 6%, #0b0e0d);
-  --scrollbar: color-mix(in srgb, var(--brand-fill) 14%, #3a423e);
-  --scrollbar-hover: color-mix(in srgb, var(--brand-fill) 14%, #4a534e);
-  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.35);
+  /* 暗色只给强制复习与让眼睛休息的场景，配色向深夜蓝靠，不回到墨绿 */
+  --bg: #0e1220;
+  --canvas: #0e1220;
+  --surface: #151b2e;
+  --surface-2: #1a2137;
+  --raised: #1c2338;
+  --soft: #1a2137;
+  --soft-blue: #1b2544;
+  --soft-pink: #2a1d28;
+  --soft-lav: #221f36;
+  --soft-green: #142a2a;
+
+  --ink: #eaeeff;
+  --ink-2: #b9c2e2;
+  --muted: #8b95bd;
+  --muted-ink: #9aa3c6;
+  --muted-2: #626c92;
+
+  --brand: #9db4ff;
+  --brand-fill: #4d70f5;
+  --brand-press: #6f8cff;
+  --on-brand: #ffffff;
+  --primary: var(--brand);
+  --primary-hover: #b8c8ff;
+  --primary-press: #8aa4ff;
+  --primary-soft: color-mix(in srgb, var(--brand) 16%, #151b2e);
+  --primary-line: color-mix(in srgb, var(--brand) 26%, #151b2e);
+
+  --pink: #ff8fab;
+  --pink-ink: #ffb3c7;
+  --pink-soft: #3a2431;
+
+  --green: #5fd0bd;
+  --green-ink: #8ae3d4;
+  --green-soft: #16302d;
+  --amber: #f2b94b;
+  --amber-ink: #f5cd86;
+  --amber-soft: #322817;
+  --danger: #f07c90;
+  --danger-ink: #ffa6b4;
+  --danger-soft: #38222a;
+  --accent: #f2b94b;
+
+  --line: #262f4a;
+  --line-strong: #323c5c;
+  --line-ctl: #5d6a92;
+
+  --sh-xs: 0 2px 8px rgb(0 0 0 / 0.3);
+  --sh-sm: 0 6px 18px rgb(0 0 0 / 0.36);
+  --sh-md: 0 12px 32px rgb(0 0 0 / 0.44);
+  --sh-primary: 0 8px 22px color-mix(in srgb, var(--brand) 34%, transparent);
+
+  --scrollbar: #2b3552;
+  --scrollbar-hover: #3b4668;
+  --shadow-soft: var(--sh-xs);
   color-scheme: dark;
 }
 
 /*
  * 主题色：只覆盖品牌色 token，背景、文字和语义色（危险/警告）保持中性。
- * 默认（松柏绿）就是上面的 :root 与暗色块，所以这里只列其余色板。
+ * 默认（远山蓝）就是上面的 :root 与暗色块，所以这里只列其余色板。
  */
+html[data-accent='pine'] {
+  --brand: #15803d;
+  --brand-fill: #15803d;
+  --brand-press: #116a31;
+  --on-brand: #ffffff;
+}
+
+html[data-accent='pine'][data-theme='dark'] {
+  --brand: #4ade80;
+  --brand-fill: #16a34a;
+  --brand-press: #22c55e;
+  --on-brand: #052e16;
+}
+
 html[data-accent='ocean'] {
-  --brand: #1c5b7d;
-  --brand-fill: #1c5b7d;
-  --brand-press: #11394f;
+  --brand: #0284c7;
+  --brand-fill: #0284c7;
+  --brand-press: #0270a8;
   --on-brand: #ffffff;
 }
 
 html[data-accent='ocean'][data-theme='dark'] {
-  --brand: #8ec7e6;
-  --brand-fill: #2c6f94;
-  --brand-press: #245c7b;
-  --on-brand: #f2fafe;
+  --brand: #38bdf8;
+  --brand-fill: #0284c7;
+  --brand-press: #0a97dd;
+  --on-brand: #04202e;
 }
 
 html[data-accent='sakura'] {
-  --brand: #a8446b;
-  --brand-fill: #a8446b;
-  --brand-press: #752a48;
+  --brand: #e11d48;
+  --brand-fill: #e11d48;
+  --brand-press: #c4143d;
   --on-brand: #ffffff;
 }
 
 html[data-accent='sakura'][data-theme='dark'] {
-  --brand: #f0a3c0;
-  --brand-fill: #a34c70;
-  --brand-press: #8a3d5d;
-  --on-brand: #fff6fa;
+  --brand: #fb7185;
+  --brand-fill: #e11d48;
+  --brand-press: #ee3a60;
+  --on-brand: #2b0614;
 }
 
 html[data-accent='violet'] {
-  --brand: #5e4c92;
-  --brand-fill: #5e4c92;
-  --brand-press: #3f3164;
+  --brand: #7c3aed;
+  --brand-fill: #7c3aed;
+  --brand-press: #6b2dd6;
   --on-brand: #ffffff;
 }
 
 html[data-accent='violet'][data-theme='dark'] {
-  --brand: #c5b1ee;
-  --brand-fill: #63519a;
-  --brand-press: #524283;
-  --on-brand: #f8f4ff;
+  --brand: #a78bfa;
+  --brand-fill: #7c3aed;
+  --brand-press: #8f55f5;
+  --on-brand: #1c0f36;
 }
 
 html[data-accent='amber'] {
-  --brand: #9c5c12;
-  --brand-fill: #9c5c12;
-  --brand-press: #673c08;
+  --brand: #ea580c;
+  --brand-fill: #ea580c;
+  --brand-press: #d04a08;
   --on-brand: #ffffff;
 }
 
 html[data-accent='amber'][data-theme='dark'] {
-  --brand: #e8b06d;
-  --brand-fill: #9c611b;
-  --brand-press: #835114;
-  --on-brand: #fff8ee;
+  --brand: #fb923c;
+  --brand-fill: #f97316;
+  --brand-press: #f98a2e;
+  --on-brand: #2e1403;
 }
 
 html[data-accent='slate'] {
-  --brand: #45525d;
-  --brand-fill: #45525d;
-  --brand-press: #2b353d;
+  --brand: #0d9488;
+  --brand-fill: #0d9488;
+  --brand-press: #0b7f75;
   --on-brand: #ffffff;
 }
 
 html[data-accent='slate'][data-theme='dark'] {
-  --brand: #b3c1cc;
-  --brand-fill: #53616c;
-  --brand-press: #444f59;
-  --on-brand: #f6fafc;
+  --brand: #2dd4bf;
+  --brand-fill: #0d9488;
+  --brand-press: #13a89a;
+  --on-brand: #042421;
 }
 
 /* 自定义背景时卡片、侧栏变半透明，让壁纸透出来；强度由滑杆控制遮罩 */
 html[data-skin='on'][data-theme='light'] {
-  --surface: rgb(255 253 248 / 0.9);
-  --surface-2: rgb(250 245 234 / 0.86);
+  --surface: rgb(255 255 255 / 0.9);
+  --surface-2: rgb(248 249 254 / 0.86);
 }
 
 html[data-skin='on'][data-theme='dark'] {
-  --surface: color-mix(in srgb, var(--brand-fill) 12%, rgb(18 23 22 / 0.9));
-  --surface-2: color-mix(in srgb, var(--brand-fill) 15%, rgb(20 26 24 / 0.86));
+  --surface: color-mix(in srgb, var(--brand-fill) 12%, rgb(18 23 34 / 0.9));
+  --surface-2: color-mix(in srgb, var(--brand-fill) 15%, rgb(20 26 38 / 0.86));
 }
 
 @layer base {
@@ -186,13 +319,13 @@ html[data-skin='on'][data-theme='dark'] {
 
   body {
     margin: 0;
-    background: var(--canvas);
+    background: var(--bg);
     color: var(--ink);
     font-family: var(--font-sans);
     font-size: 14px;
     -webkit-font-smoothing: antialiased;
     user-select: none;
-    transition: background-color 200ms ease, color 200ms ease;
+    transition: background-color 200ms var(--ease), color 200ms var(--ease);
   }
 
   html[data-skin='on'] body {
@@ -204,13 +337,19 @@ html[data-skin='on'][data-theme='dark'] {
     user-select: text;
   }
 
-  /* WebView2 默认虚线焦点框换成品牌色实线，鼠标点击不出现 */
+  /* 数字别抖：等宽数字是纪律，不是装饰 */
+  .num,
+  .num-display {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* WebView2 默认虚线焦点框换成主题色实线，鼠标点击不出现 */
   :focus {
     outline: none;
   }
 
   :focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--brand) 55%, transparent);
+    outline: 3px solid color-mix(in srgb, var(--brand) 32%, transparent);
     outline-offset: 2px;
   }
 
@@ -242,4 +381,14 @@ html[data-skin='on'][data-theme='dark'] {
 @utility num-display {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
+}
+
+/* 尊重系统「减少动态效果」，这是硬要求不是加分项 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

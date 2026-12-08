@@ -2,6 +2,7 @@ use crate::db::log_event;
 use crate::dictionary::Dictionary;
 use crate::models::*;
 use crate::util::*;
+use crate::words::list_learn_order;
 use rand::seq::SliceRandom;
 use rusqlite::{params, Connection};
 use serde_json::json;
@@ -113,6 +114,16 @@ fn list_scope(list_id: Option<i64>) -> (&'static str, Vec<i64>) {
     }
 }
 
+/// 新词的取词顺序；到期词的顺序固定按到期时间，不跟这个设置走
+fn new_word_order(order: LearnOrder) -> &'static str {
+    match order {
+        LearnOrder::Created => "w.id asc",
+        // 大小写混着时不至于把 A 开头的词全排到后面
+        LearnOrder::Term => "lower(w.term) asc, w.term asc",
+        LearnOrder::Random => "random()",
+    }
+}
+
 /// 取词范围：混排（调度器默认）、只背新词、只复习到期词
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PickScope {
@@ -129,6 +140,7 @@ pub fn pick_words(
     list_id: Option<i64>,
     practice: PracticeMode,
     pick: PickScope,
+    order: LearnOrder,
 ) -> Vec<CardData> {
     let now_ts = now();
     let (clause, scope) = list_scope(list_id);
@@ -160,13 +172,16 @@ pub fn pick_words(
         }
     }
 
+    let order = list_learn_order(conn, list_id).unwrap_or(order);
+
     if pick != PickScope::Due && (picked.len() as i64) < count {
         let need = count - picked.len() as i64;
         if let Ok(mut stmt) = conn.prepare(&format!(
             "select w.id, w.term, w.phonetic, w.meaning, w.example, coalesce(s.reps, 0) as reps
              from words w left join word_states s on s.word_id = w.id
              where s.word_id is null {clause}
-             order by w.id asc limit ?"
+             order by {} limit ?",
+            new_word_order(order)
         )) {
             let args: Vec<rusqlite::types::Value> = scope
                 .iter()
@@ -190,13 +205,17 @@ pub fn learn_cards(
     dict: &Dictionary,
     count: i64,
     list_id: Option<i64>,
+    order: LearnOrder,
 ) -> Vec<CardData> {
+    // 词书自己设过顺序就用它的，优先级高于设置页的全局值
+    let order = list_learn_order(conn, list_id).unwrap_or(order);
     let (clause, scope) = list_scope(list_id);
     let sql = format!(
         "select w.id, w.term, w.phonetic, w.meaning, w.example, 0 as reps
          from words w left join word_states s on s.word_id = w.id
          where s.word_id is null {clause}
-         order by random() limit ?"
+         order by {} limit ?",
+        new_word_order(order)
     );
     let Ok(mut stmt) = conn.prepare(&sql) else {
         return Vec::new();
@@ -412,7 +431,15 @@ pub fn open_round(
     record_empty: bool,
     pick: PickScope,
 ) -> Result<Option<ActiveRound>, String> {
-    let cards = pick_words(conn, dict, s.words_per_round, s.active_list_id, s.practice_mode, pick);
+    let cards = pick_words(
+        conn,
+        dict,
+        s.words_per_round,
+        s.active_list_id,
+        s.practice_mode,
+        pick,
+        s.learn_order,
+    );
     if cards.is_empty() {
         // 到点却没词可复习要留审计记录；手点失败的轮次不塞空历史
         if record_empty {

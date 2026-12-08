@@ -1,12 +1,13 @@
 /**
- * Tauri 内存验收用的假数据桥接：仅在缺少 Electron preload 时加载。
- * 不参与真实业务，正式接入 Tauri 时由 invoke 实现替换。
+ * 纯浏览器里预览界面用的假数据桥接：既不在 Tauri 环境、也没有现成桥接时加载。
+ * 不参与真实业务，真正的调用由 tauri-api.ts 走 invoke 完成。
  */
 import { DEFAULT_SETTINGS } from '@shared/types'
 import type {
   CardData,
   DashboardState,
   DayStat,
+  DictHit,
   GanciApi,
   ImportResult,
   ListInfo,
@@ -15,6 +16,7 @@ import type {
   Settings,
   SettingsBundle,
   StatsOverview,
+  TtsVoice,
   UnitInfo,
   WordRow,
 } from '@shared/types'
@@ -23,8 +25,24 @@ const now = Date.now()
 const day = 86_400_000
 
 const lists: ListInfo[] = [
-  { id: 1, name: '四级核心词', remark: '2026 上半年冲刺', wordCount: 186, dueCount: 24, unitCount: 2 },
-  { id: 2, name: '考研高频', remark: '阅读真题整理', wordCount: 115, dueCount: 8, unitCount: 0 },
+  { id: 1, name: '四级核心词', remark: '2026 上半年冲刺', wordCount: 186, dueCount: 24, unitCount: 2, learnOrder: null },
+  { id: 2, name: '考研高频', remark: '阅读真题整理', wordCount: 115, dueCount: 8, unitCount: 0, learnOrder: null },
+]
+
+/** 只存在词典、不在任何词书里的示例词，用来预览全局搜索 */
+const dictExtra: DictHit[] = [
+  { term: 'resilience', phonetic: '/rɪˈzɪliəns/', meaning: 'n. 韧性；恢复力' },
+  { term: 'ephemeral', phonetic: '/ɪˈfemərəl/', meaning: 'adj. 短暂的；转瞬即逝的' },
+  { term: 'ubiquitous', phonetic: '/juːˈbɪkwɪtəs/', meaning: 'adj. 无处不在的' },
+  { term: 'meticulous', phonetic: '/məˈtɪkjələs/', meaning: 'adj. 一丝不苟的；极仔细的' },
+  { term: 'ambiguous', phonetic: '/æmˈbɪɡjuəs/', meaning: 'adj. 模棱两可的；含糊的' },
+  { term: 'coherent', phonetic: '/koʊˈhɪrənt/', meaning: 'adj. 连贯的；有条理的' },
+  { term: 'tenacious', phonetic: '/təˈneɪʃəs/', meaning: 'adj. 顽强的；坚持不懈的' },
+  { term: 'candid', phonetic: '/ˈkændɪd/', meaning: 'adj. 坦率的；直言不讳的' },
+  { term: 'pragmatic', phonetic: '/præɡˈmætɪk/', meaning: 'adj. 务实的；实用主义的' },
+  { term: 'abundant', phonetic: '/əˈbʌndənt/', meaning: 'adj. 丰富的；充裕的' },
+  { term: 'scrutinize', phonetic: '/ˈskruːtənaɪz/', meaning: 'v. 仔细检查；审视' },
+  { term: 'compel', phonetic: '/kəmˈpel/', meaning: 'v. 强迫；迫使' },
 ]
 
 const units: UnitInfo[] = [
@@ -69,7 +87,7 @@ const dashboard: DashboardState = {
   dailyNewWords: 10,
   newToday: 4,
   needMeaning: 9,
-  totalWords: words.length,
+  totalWords: 186,
   delayUsed: 1,
   delayQuota: 3,
   delayMinutes: 10,
@@ -78,9 +96,9 @@ const dashboard: DashboardState = {
   roundsToday: 2,
   wordsToday: 20,
   recentRounds: [
-    { id: 3, plannedAt: now - 3 * 3_600_000, mode: 'gentle', planned: 10, rated: 10, status: 'done', knowRate: 0.8 },
-    { id: 2, plannedAt: now - 5 * 3_600_000, mode: 'gentle', planned: 10, rated: 9, status: 'aborted', knowRate: 0.67 },
-    { id: 1, plannedAt: now - 7 * 3_600_000, mode: 'gentle', planned: 10, rated: 10, status: 'done', knowRate: 0.9 },
+    { id: 3, plannedAt: now - 3 * 3_600_000, mode: 'gentle', planned: 10, rated: 10, status: 'done', knowRate: 80 },
+    { id: 2, plannedAt: now - 5 * 3_600_000, mode: 'gentle', planned: 10, rated: 9, status: 'aborted', knowRate: 67 },
+    { id: 1, plannedAt: now - 7 * 3_600_000, mode: 'gentle', planned: 10, rated: 10, status: 'done', knowRate: 90 },
   ],
   windows: DEFAULT_SETTINGS.windows,
   intervalMinutes: 20,
@@ -108,7 +126,7 @@ const stats: StatsOverview = {
   })),
   streak: 6,
   wordsToday: 20,
-  knowRateToday: 0.8,
+  knowRateToday: 80,
   delay: { used: 1, quota: 3, left: 2 },
   roundsDone: 2,
   nextFireAt: dashboard.nextFireAt,
@@ -135,15 +153,73 @@ const plan: RoundPlan = {
   cards,
 }
 
-function lookup(term: string): LookupHit {
-  const hit = words.find((w) => w.term.toLowerCase() === term.toLowerCase()) ?? words[0]
-  return {
-    term: hit.term,
-    phonetic: hit.phonetic,
-    meaning: hit.meaning,
-    tags: hit.tags ? hit.tags.split(',') : [],
-    forms: [{ form: `${hit.term}s`, label: '复数' }],
+function dictAll(): DictHit[] {
+  const fromWords: DictHit[] = words.map((w) => ({
+    term: w.term,
+    phonetic: w.phonetic,
+    meaning: w.meaning,
+  }))
+  return [...fromWords, ...dictExtra]
+}
+
+function lookup(term: string): LookupHit | null {
+  const q = term.trim().toLowerCase()
+  const word = words.find((w) => w.term.toLowerCase() === q)
+  if (word) {
+    return {
+      term: word.term,
+      phonetic: word.phonetic,
+      meaning: word.meaning,
+      tags: word.tags ? word.tags.split(',') : [],
+      forms: [{ form: `${word.term}s`, label: '复数' }],
+    }
   }
+  const extra = dictExtra.find((e) => e.term.toLowerCase() === q)
+  if (!extra) return null
+  return {
+    term: extra.term,
+    phonetic: extra.phonetic,
+    meaning: extra.meaning,
+    tags: [],
+    forms: [{ form: `${extra.term}s`, label: '复数' }],
+  }
+}
+
+const CJK_RE = /[\u3400-\u4DBF\u4E00-\u9FFF]/
+
+function searchDict(query: string, limit = 8): DictHit[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return []
+  const cjk = CJK_RE.test(q)
+  const seen = new Set<string>()
+  const out: { rank: number; pos: number; len: number; hit: DictHit }[] = []
+
+  for (const hit of dictAll()) {
+    const key = hit.term.toLowerCase()
+    if (seen.has(key)) continue
+    if (!cjk) {
+      const rank = key === q ? 0 : key.startsWith(q) ? 1 : key.includes(q) ? 2 : -1
+      if (rank < 0) continue
+      seen.add(key)
+      out.push({ rank, pos: 0, len: key.length, hit })
+      continue
+    }
+    const pos = hit.meaning.indexOf(q)
+    if (pos < 0) continue
+    seen.add(key)
+    out.push({ rank: 5, pos, len: hit.meaning.length, hit })
+  }
+
+  return out
+    .sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        a.pos - b.pos ||
+        a.len - b.len ||
+        a.hit.term.localeCompare(b.hit.term)
+    )
+    .slice(0, limit)
+    .map((item) => item.hit)
 }
 
 function importResult(fileName: string): ImportResult {
@@ -165,6 +241,10 @@ const api: GanciApi = {
     settings = { ...settings, ...patch }
     return settings
   },
+
+  // 浏览器预览里没有 Rust 后端，给空音频让 lib/tts.ts 退回系统语音
+  ttsVoices: async () => [] as TtsVoice[],
+  ttsSpeak: async () => ({ audio: '', engine: 'edge' as const }),
 
   themeState: async () => ({
     mode: settings.themeMode,
@@ -193,6 +273,27 @@ const api: GanciApi = {
     if (index < 0) return 0
     lists.splice(index, 1)
     return 1
+  },
+
+  listsSetOrder: async (id, order) => {
+    const list = lists.find((l) => l.id === id)
+    if (!list) return false
+    list.learnOrder = order
+    return true
+  },
+  listsResetProgress: async (id) => {
+    let count = 0
+    for (const w of words) {
+      if (w.listId !== id) continue
+      w.reps = 0
+      w.lapses = 0
+      w.intervalDays = 0
+      w.intervalMinutes = 0
+      w.dueAt = Date.now()
+      w.lastRating = null
+      count += 1
+    }
+    return count
   },
 
   unitsList: async (listId) => units.filter((u) => !listId || u.listId === listId),
@@ -253,7 +354,9 @@ const api: GanciApi = {
           (query.scope === 'studiedToday' && (w.reps ?? 0) > 0) ||
           (query.scope === 'wrongReview' && (w.lapses ?? 0) > 0) ||
           (query.scope === 'reviewing' && (w.reps ?? 0) > 0 && (w.intervalMinutes ?? 0) < 10080) ||
-          (query.scope === 'dueToday' && w.dueAt != null && w.dueAt <= endToday))
+          (query.scope === 'dueToday' && w.dueAt != null && w.dueAt <= endToday) ||
+          (query.scope === 'fresh' && !(w.reps ?? 0)) ||
+          (query.scope === 'mastered' && (w.intervalDays ?? 0) >= 7))
     )
     const offset = query.offset ?? 0
     const limit = query.limit ?? rows.length
@@ -323,7 +426,23 @@ const api: GanciApi = {
   wordsImport: async (path) => importResult(path.split(/[\\/]/).pop() ?? 'demo.csv'),
   wordsExport: async () => ({ count: words.length, path: bundle.dataDir + '\\words.csv' }),
   openDataDir: async () => bundle.dataDir,
+  // 浏览器预览里没有 Rust 侧，给一份伪造的成功响应：既能看布局，也不会真联网
+  updateCheck: async () => ({
+    currentVersion: __APP_VERSION__,
+    latestVersion: __APP_VERSION__,
+    hasUpdate: false,
+    releaseUrl: 'https://github.com/RayJenson/gancigong/releases',
+    releaseName: '预览环境的假数据',
+    notes: '',
+    publishedAt: null,
+    checkedAt: Date.now(),
+  }),
+  openExternal: async (url) => {
+    // 预览里点「打开发布页」就开个新标签，别静默什么都不做
+    window.open(url, '_blank', 'noopener')
+  },
   dictLookup: async (term) => lookup(term),
+  dictSearch: async (query, limit) => searchDict(query, limit),
 
   dashboardState: async () => dashboard,
   statsOverview: async () => stats,
@@ -388,3 +507,5 @@ const api: GanciApi = {
 }
 
 window.ganci = api
+// 标记「这是浏览器里的假数据」，界面据此提示预览模式，别让人以为改动会落库
+window.__GANCI_MOCK__ = true

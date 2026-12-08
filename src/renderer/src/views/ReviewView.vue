@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { NButton } from 'naive-ui'
 import type { CardData, Rating, ReviewSkin, RoundPlan } from '@shared/types'
 import { playError, playKey } from '@renderer/lib/typing-sound'
+import { speakWord, stopSpeak } from '@renderer/lib/tts'
 import { useSkin } from '@renderer/lib/skin'
 import SkinPicker from '@renderer/components/SkinPicker.vue'
 import WordSkinShell from '@renderer/components/WordSkinShell.vue'
@@ -69,16 +70,8 @@ const verdictLine = computed(() => {
 })
 
 function speak(text: string, manual = false): void {
-  if ((!manual && !plan.value?.ttsEnabled) || !text || !('speechSynthesis' in window)) return
-  try {
-    const utterance = new SpeechSynthesisUtterance(text)
-    utterance.lang = 'en-US'
-    utterance.rate = 0.92
-    window.speechSynthesis.cancel()
-    window.speechSynthesis.speak(utterance)
-  } catch {
-    /* 系统没装英文语音包时静默跳过 */
-  }
+  if ((!manual && !plan.value?.ttsEnabled) || !text) return
+  void speakWord(text)
 }
 
 /** 拼写题开题就念单词等于直接给答案，只有选择题/翻牌才念 */
@@ -424,11 +417,7 @@ onBeforeUnmount(() => {
   clearAdvance()
   if (wrongTimer) clearTimeout(wrongTimer)
   if (countdownTimer) clearInterval(countdownTimer)
-  try {
-    window.speechSynthesis?.cancel()
-  } catch {
-    /* 无语音接口 */
-  }
+  stopSpeak()
 })
 </script>
 

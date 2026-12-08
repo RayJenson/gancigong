@@ -11,6 +11,7 @@ import {
   type GlobalThemeOverrides,
 } from 'naive-ui'
 import AppShell from './components/AppShell.vue'
+import TtsNotifier from './components/TtsNotifier.vue'
 import { mixHex, type AccentModeColors } from './lib/accents'
 import { useAppStore } from './stores/app'
 
@@ -37,28 +38,28 @@ const lightOverrides = computed<GlobalThemeOverrides>(() => {
       primaryColorHover: c.hover,
       primaryColorPressed: c.press,
       primaryColorSuppl: c.fill,
-      errorColor: '#B23A3A',
-      warningColor: '#C2792C',
-      successColor: '#1D5B43',
-      infoColor: '#3B6E8F',
-      borderRadius: '8px',
+      errorColor: '#E75F76',
+      warningColor: '#F2B94B',
+      successColor: '#44B9A6',
+      infoColor: '#4D70F5',
+      borderRadius: '10px',
       fontFamily,
-      textColorBase: '#1C241F',
-      textColor1: '#1C241F',
-      textColor2: '#39463F',
-      textColor3: '#6E7A72',
-      borderColor: '#E4DFD3',
-      dividerColor: '#E4DFD3',
-      bodyColor: '#F4F1E9',
-      cardColor: '#FFFDF8',
-      modalColor: '#FFFDF8',
-      popoverColor: '#FFFDF8',
+      textColorBase: '#202B59',
+      textColor1: '#202B59',
+      textColor2: '#465176',
+      textColor3: '#6A7490',
+      borderColor: '#E8EBF4',
+      dividerColor: '#E8EBF4',
+      bodyColor: '#FFFFFF',
+      cardColor: '#FFFFFF',
+      modalColor: '#FFFFFF',
+      popoverColor: '#FFFFFF',
     },
-    Card: { borderRadius: '14px' },
+    Card: { borderRadius: '22px' },
     DataTable: {
-      thColor: '#FAF7EF',
-      tdColor: '#FFFDF8',
-      borderColor: '#E4DFD3',
+      thColor: '#F8F9FE',
+      tdColor: '#FFFFFF',
+      borderColor: '#E8EBF4',
       thFontWeight: '600',
     },
     Button: { fontWeight: '600', textColorTextPrimary: c.brand },
@@ -68,33 +69,33 @@ const lightOverrides = computed<GlobalThemeOverrides>(() => {
 
 const darkOverrides = computed<GlobalThemeOverrides>(() => {
   const c = activeColors.value
-  const surface = mixHex(c.fill, 13, '#121716')
-  const surface2 = mixHex(c.fill, 16, '#141a18')
-  const line = mixHex(c.fill, 22, '#262b28')
+  const surface = mixHex(c.fill, 10, '#151B2E')
+  const surface2 = mixHex(c.fill, 12, '#1A2137')
+  const line = mixHex(c.fill, 16, '#262F4A')
   return {
     common: {
       primaryColor: c.fill,
       primaryColorHover: c.hover,
       primaryColorPressed: c.press,
       primaryColorSuppl: c.fill,
-      errorColor: '#D97A7A',
-      warningColor: '#D9A05C',
-      successColor: '#57A984',
-      infoColor: '#6AA5C4',
-      borderRadius: '8px',
+      errorColor: '#F07C90',
+      warningColor: '#F2B94B',
+      successColor: '#5FD0BD',
+      infoColor: '#9DB4FF',
+      borderRadius: '10px',
       fontFamily,
-      textColorBase: '#E9EEE9',
-      textColor1: '#E9EEE9',
-      textColor2: '#C3CDC6',
-      textColor3: '#94A59B',
+      textColorBase: '#EAEEFF',
+      textColor1: '#EAEEFF',
+      textColor2: '#B9C2E2',
+      textColor3: '#9AA3C6',
       borderColor: line,
       dividerColor: line,
-      bodyColor: mixHex(c.fill, 6, '#0b0e0d'),
+      bodyColor: '#0E1220',
       cardColor: surface,
       modalColor: surface,
       popoverColor: surface2,
     },
-    Card: { borderRadius: '14px' },
+    Card: { borderRadius: '22px' },
     DataTable: {
       thColor: surface2,
       tdColor: surface,
@@ -131,6 +132,7 @@ const darkOverrides = computed<GlobalThemeOverrides>(() => {
   >
     <n-message-provider>
       <n-dialog-provider>
+        <TtsNotifier />
         <AppShell />
       </n-dialog-provider>
     </n-message-provider>

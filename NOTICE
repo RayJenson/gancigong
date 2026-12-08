@@ -3,7 +3,23 @@ Copyright 2026 赶词工
 
 本产品包含以下第三方组件与数据，其版权归各自作者所有，分别遵循其原始许可证：
 
-- Electron — MIT — https://github.com/electron/electron
+桌面运行时
+- Tauri（含 @tauri-apps/api） — MIT / Apache-2.0 — https://github.com/tauri-apps/tauri
+- Tauri 官方插件 autostart / dialog / global-shortcut / opener / single-instance — MIT / Apache-2.0 — https://github.com/tauri-apps/plugins-workspace
+- Rust 标准库 — MIT / Apache-2.0 — https://github.com/rust-lang/rust
+
+Rust 后端依赖
+- serde / serde_json — MIT / Apache-2.0 — https://github.com/serde-rs/serde
+- rusqlite — MIT — https://github.com/rusqlite/rusqlite
+- SQLite — Public Domain — https://sqlite.org/
+- chrono — MIT / Apache-2.0 — https://github.com/chronotope/chrono
+- rand — MIT / Apache-2.0 — https://github.com/rust-random/rand
+- csv — MIT / Unlicense — https://github.com/BurntSushi/rust-csv
+- encoding_rs — MIT / Apache-2.0 — https://github.com/hsivonen/encoding_rs
+- dirs — MIT / Apache-2.0 — https://github.com/dirs-dev/dirs-rs
+- windows-sys — MIT / Apache-2.0 — https://github.com/microsoft/windows-rs
+
+前端
 - Vue.js — MIT — https://github.com/vuejs/core
 - Vue Router — MIT — https://github.com/vuejs/router
 - Pinia — MIT — https://github.com/vuejs/pinia
@@ -13,6 +29,11 @@ Copyright 2026 赶词工
 - TinyMCE — GPL-2.0-or-later — https://github.com/tinymce/tinymce
 - tinymce-i18n — MIT / TinyMCE 官方社区中文语言包 — https://github.com/mklkj/tinymce-i18n
 - CodeMirror 6 — MIT — https://codemirror.net
+- Ionicons（@vicons/ionicons5） — MIT — https://github.com/ionic-team/ionicons
+
+词典数据
 - ECDICT / cdict_query — MIT — https://github.com/skywind3000/ECDICT
 
 离线词库数据由 ECDICT 派生数据构建，遵循 MIT 许可。
+
+系统组件说明：WebView2 运行时由 Microsoft 随 Windows 分发，不随本安装包捆绑；Windows 系统组件仅通过公开接口交互，不包含其代码。

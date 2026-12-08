@@ -22,52 +22,64 @@ export interface AccentPreset {
   dark: AccentModeColors
 }
 
+/**
+ * 色板：id 是持久化标识，**不要改**（改了老用户的 themeAccent 会回落到默认色）；
+ * 想换观感只改 name / swatch / light / dark 的色值。
+ * 亮色档取饱和度高的实色，白字对比度均在 3.5 以上；暗色档另取浅亮版做文字与描边。
+ */
 export const ACCENTS: AccentPreset[] = [
   {
+    id: 'blue',
+    name: '远山蓝',
+    swatch: '#4d70f5',
+    light: { brand: '#4d70f5', fill: '#4d70f5', hover: '#3e60e0', press: '#3352c4', onBrand: '#ffffff' },
+    dark: { brand: '#9db4ff', fill: '#3e60e0', hover: '#4d70f5', press: '#3352c4', onBrand: '#ffffff' },
+  },
+  {
     id: 'pine',
-    name: '松柏绿',
-    swatch: '#1d5b43',
-    light: { brand: '#1d5b43', fill: '#1d5b43', hover: '#174a36', press: '#123a2a', onBrand: '#ffffff' },
-    dark: { brand: '#83c9a7', fill: '#3f8f6c', hover: '#4c9f7a', press: '#35795b', onBrand: '#ffffff' },
+    name: '翡翠绿',
+    swatch: '#15803d',
+    light: { brand: '#15803d', fill: '#15803d', hover: '#116a31', press: '#0d5526', onBrand: '#ffffff' },
+    dark: { brand: '#4ade80', fill: '#16a34a', hover: '#22c55e', press: '#116a31', onBrand: '#052e16' },
   },
   {
     id: 'ocean',
-    name: '海岛蓝',
-    swatch: '#1c5b7d',
-    light: { brand: '#1c5b7d', fill: '#1c5b7d', hover: '#164a67', press: '#11394f', onBrand: '#ffffff' },
-    dark: { brand: '#8ec7e6', fill: '#2c6f94', hover: '#3581a9', press: '#245c7b', onBrand: '#f2fafe' },
+    name: '晴空蓝',
+    swatch: '#0284c7',
+    light: { brand: '#0284c7', fill: '#0284c7', hover: '#0270a8', press: '#015d8b', onBrand: '#ffffff' },
+    dark: { brand: '#38bdf8', fill: '#0284c7', hover: '#0a97dd', press: '#0270a8', onBrand: '#04202e' },
   },
   {
     id: 'sakura',
-    name: '樱花粉',
-    swatch: '#a8446b',
-    light: { brand: '#a8446b', fill: '#a8446b', hover: '#8f3659', press: '#752a48', onBrand: '#ffffff' },
-    dark: { brand: '#f0a3c0', fill: '#a34c70', hover: '#b45a7f', press: '#8a3d5d', onBrand: '#fff6fa' },
+    name: '玫瑰粉',
+    swatch: '#e11d48',
+    light: { brand: '#e11d48', fill: '#e11d48', hover: '#c4143d', press: '#a81033', onBrand: '#ffffff' },
+    dark: { brand: '#fb7185', fill: '#e11d48', hover: '#ee3a60', press: '#c4143d', onBrand: '#2b0614' },
   },
   {
     id: 'violet',
-    name: '暮山紫',
-    swatch: '#5e4c92',
-    light: { brand: '#5e4c92', fill: '#5e4c92', hover: '#4e3e7a', press: '#3f3164', onBrand: '#ffffff' },
-    dark: { brand: '#c5b1ee', fill: '#63519a', hover: '#7260aa', press: '#524283', onBrand: '#f8f4ff' },
+    name: '葡萄紫',
+    swatch: '#7c3aed',
+    light: { brand: '#7c3aed', fill: '#7c3aed', hover: '#6b2dd6', press: '#5a24b8', onBrand: '#ffffff' },
+    dark: { brand: '#a78bfa', fill: '#7c3aed', hover: '#8f55f5', press: '#6b2dd6', onBrand: '#1c0f36' },
   },
   {
     id: 'amber',
-    name: '琥珀橙',
-    swatch: '#9c5c12',
-    light: { brand: '#9c5c12', fill: '#9c5c12', hover: '#814b0d', press: '#673c08', onBrand: '#ffffff' },
-    dark: { brand: '#e8b06d', fill: '#9c611b', hover: '#ad6f24', press: '#835114', onBrand: '#fff8ee' },
+    name: '蜜橘橙',
+    swatch: '#f97316',
+    light: { brand: '#ea580c', fill: '#ea580c', hover: '#d04a08', press: '#b23d05', onBrand: '#ffffff' },
+    dark: { brand: '#fb923c', fill: '#f97316', hover: '#f98a2e', press: '#d04a08', onBrand: '#2e1403' },
   },
   {
     id: 'slate',
-    name: '烟墨灰',
-    swatch: '#45525d',
-    light: { brand: '#45525d', fill: '#45525d', hover: '#37434d', press: '#2b353d', onBrand: '#ffffff' },
-    dark: { brand: '#b3c1cc', fill: '#53616c', hover: '#5f6e7a', press: '#444f59', onBrand: '#f6fafc' },
+    name: '湖水青',
+    swatch: '#0d9488',
+    light: { brand: '#0d9488', fill: '#0d9488', hover: '#0b7f75', press: '#086a62', onBrand: '#ffffff' },
+    dark: { brand: '#2dd4bf', fill: '#0d9488', hover: '#13a89a', press: '#0b7f75', onBrand: '#042421' },
   },
 ]
 
-export const DEFAULT_ACCENT: ThemeAccent = 'pine'
+export const DEFAULT_ACCENT: ThemeAccent = 'blue'
 
 function parseHex(hex: string): [number, number, number] {
   const n = Number.parseInt(hex.slice(1), 16)

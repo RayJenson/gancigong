@@ -1,5 +1,5 @@
 /**
- * 探针十：脱离 Electron 单测 Kiosk 钩子自身的两条保命路径。
+ * 探针十：不启动应用，单测 Kiosk 钩子自身的两条保命路径。
  * A) Ctrl+Alt+Esc → 钩子内部判定逃生，退出码 7（证明逃生不依赖主进程还活着）
  * B) 心跳断供 → 超时自动卸载钩子，退出码 8（证明主进程崩了也不会锁死桌面）
  * 每次都带 20 秒看门狗，无论如何都会把钩子进程杀掉。
@@ -55,7 +55,7 @@ function beat(file) {
   }
 }
 
-// A：逃生键（钩子自己判定，Electron 完全没参与）
+// A：逃生键（钩子自己判定，主进程完全没参与）
 {
   const file = join(tmpdir(), 'ganci-kiosk-selftest-A.txt')
   rmSync(file, { force: true })

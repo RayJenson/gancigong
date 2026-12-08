@@ -3,6 +3,10 @@ import { createRouter, createWebHashHistory } from 'vue-router'
 const routes = [
   { path: '/', name: 'dashboard', component: () => import('@renderer/views/DashboardView.vue'), meta: { title: '主页', nav: 'dashboard' } },
   { path: '/words', name: 'words', component: () => import('@renderer/views/WordsView.vue'), meta: { title: '词库', nav: 'words' } },
+  // 全局搜索命中的单词详情
+  { path: '/word/:term', name: 'word', component: () => import('@renderer/views/WordLookupView.vue'), meta: { title: '单词详情', nav: 'words' } },
+  // 单本词书的详情：id 传数字看某本，all 看跨词书全部单词
+  { path: '/book/:id', name: 'book', component: () => import('@renderer/views/BookView.vue'), meta: { title: '词表', nav: 'words' } },
   { path: '/settings', name: 'settings', component: () => import('@renderer/views/SettingsView.vue'), meta: { title: '设置', nav: 'settings' } },
   { path: '/stats', name: 'stats', component: () => import('@renderer/views/StatsView.vue'), meta: { title: '统计', nav: 'stats' } },
   { path: '/practice', name: 'practice', component: () => import('@renderer/views/PracticeView.vue'), meta: { title: '练习', nav: 'dashboard' } },

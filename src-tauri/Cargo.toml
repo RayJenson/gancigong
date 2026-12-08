@@ -1,6 +1,6 @@
 [package]
 name = "gancigong"
-version = "0.3.0"
+version = "0.4.0"
 description = "赶词工 —— 主动触发型单词复习工具"
 edition = "2021"
 
@@ -26,9 +26,24 @@ rand = "0.8"
 csv = "1.3"
 encoding_rs = "0.8"
 dirs = "5"
+# Edge TTS 在线语音合成：WebSocket 直连 + MP3 落盘缓存
+tokio = { version = "1", features = ["time", "macros", "rt-multi-thread", "net", "io-util"] }
+tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+# 必须关掉默认特性：tokio-rustls 0.26 的 default 里含 aws_lc_rs，而 reqwest 的 rustls-tls
+# 走的是 ring，两个 provider 同时启用会让 rustls 在首次建连时 panic
+# （Could not automatically determine the process-level CryptoProvider），
+# 表现为 tokio worker 线程崩掉、TTS 直接不可用。统一用 ring：reqwest/hyper-rustls 已在用，
+# 且 ring 编译体积比 aws-lc-rs 小得多。
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
+webpki-roots = "0.26"
+# system-proxy：让 reqwest 能读 Windows 注册表里的系统代理（Clash 的「系统代理」模式就写在那里）
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "system-proxy"] }
+futures-util = "0.3"
+sha2 = "0.10"
+base64 = "0.22"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Registry"] }
 
 [profile.dev]
 incremental = true

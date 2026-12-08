@@ -23,5 +23,11 @@ npm-debug.log*
 # 编辑器与系统文件
 .idea/
 .vscode/
+.workbuddy/
 .DS_Store
 Thumbs.db
+
+# 宣传片工程的重型素材：字体、音效、取景截图都能重新生成，不进仓库
+promo/public/fonts/
+promo/public/sfx/
+promo/public/shots/

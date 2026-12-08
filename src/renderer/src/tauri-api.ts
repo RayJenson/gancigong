@@ -1,6 +1,6 @@
 /**
  * Tauri 桥接：把 GanciApi 映射到 Rust 侧的 invoke 命令与事件。
- * Electron preload 注入了 window.ganci 时不会加载本文件。
+ * 仅在 Tauri 环境且尚无可用的 window.ganci 时加载。
  */
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
@@ -8,12 +8,14 @@ import type {
   CsvPick,
   DashboardState,
   DelayResult,
+  DictHit,
   ExportResult,
   FlowStatus,
   GanciApi,
   ImportResult,
   LearnEntry,
   LearnFinish,
+  LearnOrder,
   LearnRound,
   ListInfo,
   LookupHit,
@@ -24,7 +26,10 @@ import type {
   SettingsBundle,
   StatsOverview,
   ThemeState,
+  TtsClip,
+  TtsVoice,
   UnitInfo,
+  UpdateInfo,
   UpsertResult,
   WordInput,
   WordQuery,
@@ -45,6 +50,10 @@ const api: GanciApi = {
   settingsAll: () => invoke<SettingsBundle>('settings_all'),
   settingsSet: (patch: Partial<Settings>) => invoke<Settings>('settings_set', { patch }),
 
+  ttsVoices: () => invoke<TtsVoice[]>('tts_voices'),
+  ttsSpeak: (text: string, voice?: string | null) =>
+    invoke<TtsClip>('tts_speak', { text, voice: voice ?? null }),
+
   themeState: () => invoke<ThemeState>('theme_state'),
   themeBackgroundPick: () => invoke<string | null>('theme_background_pick'),
   themeBackgroundClear: () => invoke<boolean>('theme_background_clear'),
@@ -54,6 +63,9 @@ const api: GanciApi = {
   listsRename: (id: number, name: string, remark?: string) =>
     invoke<boolean>('lists_rename', { id, name, remark }),
   listsDelete: (id: number) => invoke<number>('lists_delete', { id }),
+  listsResetProgress: (id: number) => invoke<number>('lists_reset_progress', { id }),
+  listsSetOrder: (id: number, order: LearnOrder | null) =>
+    invoke<boolean>('lists_set_order', { id, order }),
 
   unitsList: (listId?: number | null) => invoke<UnitInfo[]>('units_list', { listId: listId ?? null }),
   unitsCreate: (listId: number, name: string) => invoke<number>('units_create', { listId, name }),
@@ -71,7 +83,11 @@ const api: GanciApi = {
     invoke<ImportResult>('words_import', { path, listId, unitId: unitId ?? null }),
   wordsExport: (listId: number | null) => invoke<ExportResult | null>('words_export', { listId }),
   openDataDir: () => invoke<string>('open_data_dir'),
+  updateCheck: () => invoke<UpdateInfo>('update_check'),
+  openExternal: (url: string) => invoke<void>('open_external', { url }),
   dictLookup: (term: string) => invoke<LookupHit | null>('dict_lookup', { term }),
+  dictSearch: (query: string, limit?: number) =>
+    invoke<DictHit[]>('dict_search', { query, limit: limit ?? 8 }),
 
   dashboardState: () => invoke<DashboardState>('dashboard_state'),
   statsOverview: () => invoke<StatsOverview>('stats_overview'),

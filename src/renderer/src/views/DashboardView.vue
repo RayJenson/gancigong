@@ -2,18 +2,28 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { Component } from 'vue'
 import { useRouter } from 'vue-router'
-import { NButton, NIcon, NModal, NSelect, useDialog, useMessage } from 'naive-ui'
+import { NButton, NDropdown, NIcon, NModal, useDialog, useMessage } from 'naive-ui'
+import type { DropdownOption } from 'naive-ui'
 import {
   AlertCircleOutline,
   AnalyticsOutline,
   ArrowForwardOutline,
+  BarChartOutline,
   BarbellOutline,
-  CheckmarkCircleOutline,
+  BookOutline,
+  BuildOutline,
+  CalendarOutline,
+  CheckmarkCircle,
+  ChevronDownOutline,
   CreateOutline,
   LayersOutline,
   LibraryOutline,
+  NotificationsOutline,
+  AddOutline,
   TimeOutline,
+  TrophyOutline,
 } from '@vicons/ionicons5'
+import catArt from '@renderer/assets/cat-reading.png'
 import { useAppStore } from '@renderer/stores/app'
 import { formatCountdown, toHHMM } from '@shared/time'
 import type { ListInfo, PracticeScope } from '@shared/types'
@@ -41,7 +51,7 @@ interface PracticeScopeMeta {
 
 const PRACTICE_SCOPES: PracticeScopeMeta[] = [
   { id: 'dueToday', name: '今日要复习', desc: '今天到期和已经到期的单词', icon: TimeOutline },
-  { id: 'learnedToday', name: '今日新学的单词', desc: '今天第一次学习的单词', icon: CheckmarkCircleOutline },
+  { id: 'learnedToday', name: '今日新学的单词', desc: '今天第一次学习的单词', icon: CheckmarkCircle },
   { id: 'wrong', name: '打错过', desc: '累计答错过的单词，错得多的排前面', icon: AlertCircleOutline },
   { id: 'learned', name: '已经学过', desc: '进入过学习或复习的单词', icon: LibraryOutline },
   { id: 'all', name: '全部单词', desc: '词库里所有带释义的单词', icon: LayersOutline },
@@ -65,14 +75,10 @@ const statusLabel: Record<string, string> = {
 }
 
 const dash = computed(() => store.dashboard)
-const listOptions = computed(() => [
-  { label: '全部词库', value: 0 },
-  ...lists.value.map((l) => ({ label: `${l.name}（${l.wordCount}）`, value: l.id })),
+const listMenuOptions = computed<DropdownOption[]>(() => [
+  { label: '全部词库', key: 0 },
+  ...lists.value.map((l) => ({ label: `${l.name}（${l.wordCount}）`, key: l.id })),
 ])
-const listChoice = computed({
-  get: () => dash.value?.activeListId ?? 0,
-  set: (value: number) => void switchList(value),
-})
 const activeName = computed(() => dash.value?.activeListName || '全部词库')
 const greeting = computed(() => {
   const hour = new Date(now.value).getHours()
@@ -81,18 +87,13 @@ const greeting = computed(() => {
   if (hour < 18) return '下午好'
   return '晚上好'
 })
-const dateText = computed(() =>
-  new Date(now.value).toLocaleDateString('zh-CN', {
-    month: 'long',
-    day: 'numeric',
-    weekday: 'long',
-  })
-)
-const modeLabel = computed(() => {
-  if (!dash.value) return ''
-  if (dash.value.mode === 'gentle') return '温和弹窗'
-  return dash.value.lockLevel === 'kiosk' ? '强制全屏 · Kiosk' : '强制全屏'
+const dateText = computed(() => {
+  const d = new Date(now.value)
+  return `${d.getMonth() + 1}月${d.getDate()}日`
 })
+const weekdayText = computed(() =>
+  new Date(now.value).toLocaleDateString('zh-CN', { weekday: 'long' })
+)
 const nextAt = computed(() => dash.value?.nextFireAt ?? null)
 const nextCountdown = computed(() => (nextAt.value === null ? '' : formatCountdown(nextAt.value, now.value)))
 const nextReason = computed(
@@ -138,6 +139,16 @@ const heroCta = computed(() => {
   if (d.fresh === 0) return '新词已学完'
   return targetDone.value ? `再学习 ${extraCount.value} 个新单词` : '开始背单词'
 })
+const reviewHeadline = computed(() => {
+  if ((dash.value?.reviewDue ?? 0) === 0) return '—'
+  return nextAt.value === null ? '现在' : toHHMM(nextAt.value)
+})
+const reviewNote = computed(() => {
+  if ((dash.value?.reviewDue ?? 0) === 0) {
+    return nextAt.value ? `暂无待复习单词 · 下次 ${toHHMM(nextAt.value)}` : '暂无待复习单词'
+  }
+  return nextAt.value ? `${nextCountdown.value} · ${nextReason.value}` : nextReason.value
+})
 
 onMounted(async () => {
   ticker = window.setInterval(() => {
@@ -164,6 +175,10 @@ async function reloadLists(): Promise<void> {
 
 async function switchList(value: number): Promise<void> {
   await store.save({ activeListId: value || null })
+}
+
+function onListSelect(key: string | number): void {
+  void switchList(Number(key))
 }
 
 async function startReview(): Promise<void> {
@@ -264,35 +279,62 @@ function goPrimary(): void {
 
   <div v-else class="dash">
     <header class="dash-head">
-      <div>
-        <div class="eyebrow">{{ dateText }}</div>
-        <h1 class="greeting">{{ greeting }}</h1>
-        <div class="subline">今天也把新词啃下来</div>
+      <div class="head-main">
+        <div class="date-row">
+          <n-icon :component="CalendarOutline" :size="14" />
+          {{ dateText }} {{ weekdayText }}
+        </div>
+        <h1 class="greeting"><span class="hand"> {{ greeting }}</span></h1>
+        <p class="subline">
+          今天也要加油学习哦
+          <span class="spark" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 2l2.4 6.1L21 10l-6.6 1.9L12 18l-2.4-6.1L3 10l6.6-1.9z" /></svg>
+          </span>
+        </p>
       </div>
-      <div class="head-side">
-        <n-select
-          v-model:value="listChoice"
-          size="small"
-          style="width: 200px"
-          :options="listOptions"
-          :consistent-menu-width="false"
-        />
-        <span class="mode-chip"><span class="dot" />{{ modeLabel }}</span>
+
+      <div class="head-actions">
+        <n-dropdown
+          trigger="click"
+          placement="bottom-end"
+          :options="listMenuOptions"
+          @select="onListSelect"
+        >
+          <button class="pill pill-list" type="button" aria-label="切换词书">
+            <svg class="crown" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 8l3.5 3L12 5l4.5 6L20 8l-1.4 9.5H5.4z" />
+            </svg>
+            <span class="pill-name">{{ activeName }}</span>
+            <span class="pill-count">（{{ dash.totalWords }} 词）</span>
+            <n-icon :component="ChevronDownOutline" :size="13" class="pill-arrow" />
+          </button>
+        </n-dropdown>
+        <button class="pill pill-add" type="button" @click="router.push('/words')">
+          <n-icon :component="AddOutline" :size="16" />
+          添加词库
+        </button>
       </div>
     </header>
 
     <section class="hero">
       <div class="hero-main">
-        <div class="hero-eyebrow">
-          今日新词
-          <span class="hero-list">{{ activeName }}</span>
-          <span class="hero-goal" :class="{ done: targetDone }">
+        <div class="hero-meta">
+          <span class="meta-item">
+            <n-icon :component="BookOutline" :size="14" />
+            今日新词
+          </span>
+          <span class="meta-sep" />
+          <span class="meta-list">{{ activeName }}</span>
+          <span class="goal" :class="{ done: targetDone }">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" />
+            </svg>
             今日 {{ dash.newToday }} / {{ dash.dailyNewWords }}
           </span>
         </div>
         <div class="hero-count">
-          <span class="hero-num">{{ dash.fresh }}</span>
-          <span class="hero-unit">个新词</span>
+          <b>{{ dash.fresh }}</b>
+          <span>个新词</span>
         </div>
         <p class="hero-copy">{{ heroCopy }}</p>
         <div class="hero-actions">
@@ -300,126 +342,164 @@ function goPrimary(): void {
             {{ heroCta }}
             <n-icon :component="ArrowForwardOutline" :size="16" />
           </button>
-          <button v-if="showReviewCta" class="btn btn-ghost" :disabled="startingReview" @click="startReview">
+          <button v-if="showReviewCta" class="btn btn-secondary" :disabled="startingReview" @click="startReview">
             {{ startingReview ? '启动中…' : `去复习 ${dash.reviewDue} 个单词` }}
           </button>
-          <button v-else class="btn btn-ghost" @click="router.push('/words')">管理词库</button>
+          <button v-else class="btn btn-secondary" @click="router.push('/words')">
+            <n-icon :component="BookOutline" :size="15" />
+            管理词库
+          </button>
         </div>
       </div>
 
-      <div class="hero-side">
-        <div class="hero-stat">
+      <div class="hero-art" aria-hidden="true">
+        <!-- 在复习的猫：整套规范里唯一允许卖萌的地方 -->
+        <img class="hero-cat" :src="catArt" alt="" draggable="false" />
+      </div>
+
+      <div class="hero-stats">
+        <div class="stat-row">
+          <n-icon :component="CalendarOutline" :size="15" class="ico ico-blue" />
           <span>今日已学</span>
-          <div><b>{{ dash.wordsToday }}</b><em>词</em></div>
+          <b>{{ dash.wordsToday }}<em>词</em></b>
         </div>
-        <div class="hero-stat">
+        <div class="stat-row">
+          <n-icon :component="CheckmarkCircle" :size="15" class="ico ico-green" />
           <span>完成轮次</span>
-          <div><b>{{ dash.roundsToday }}</b><em>轮</em></div>
+          <b>{{ dash.roundsToday }}<em>轮</em></b>
         </div>
-        <div class="hero-stat">
+        <div class="stat-row">
+          <n-icon :component="TrophyOutline" :size="15" class="ico ico-amber" />
           <span>已掌握</span>
-          <div><b>{{ dash.mastered }}</b><em>词</em></div>
+          <b>{{ dash.mastered }}<em>词</em></b>
         </div>
-        <div class="hero-progress">
-          <div class="hero-progress-head">
-            <span>掌握进度</span>
-            <span>{{ dash.mastered }} / {{ dash.totalWords }}</span>
+        <div class="progress-row">
+          <div class="progress-head">
+            <span class="progress-label">
+              <n-icon :component="BarChartOutline" :size="15" class="ico ico-blue" />
+              掌握进度
+            </span>
+            <span class="progress-num">{{ dash.mastered }} / {{ dash.totalWords }}</span>
           </div>
           <div class="track">
             <div class="fill" :style="{ width: `${masteredPct}%` }" />
           </div>
         </div>
       </div>
-
-      <div class="hero-mark" aria-hidden="true">词</div>
     </section>
 
     <section class="grid-row">
-      <div class="panel review-panel">
-        <div class="panel-head">
-          <span class="eyebrow">复习节奏</span>
-          <button class="mini-btn" :disabled="dash.reviewDue === 0 || startingReview" @click="startReview">
-            {{ startingReview ? '启动中…' : dash.reviewDue > 0 ? '立即复习' : dash.dueToday > 0 ? '等待到期' : '暂无到期' }}
-          </button>
+      <div class="card review-card">
+        <div class="card-head">
+          <n-icon :component="BookOutline" :size="16" class="head-ico" />
+          <span>复习节奏</span>
+          <span class="tag" :class="{ 'is-due': dash.reviewDue > 0 }">
+            {{ dash.reviewDue > 0 ? `待复习 ${dash.reviewDue}` : '暂无到期' }}
+          </span>
         </div>
-        <div class="review-time">
-          <span class="review-clock">{{ nextAt ? toHHMM(nextAt) : '—' }}</span>
-          <span v-if="nextAt" class="review-countdown">{{ nextCountdown }}</span>
+
+        <div class="review-body">
+          <div>
+            <div class="review-big">
+              <span class="review-clock">{{ reviewHeadline }}</span>
+            </div>
+            <div class="review-note">{{ reviewNote }}</div>
+          </div>
+          <svg class="review-art" viewBox="0 0 100 92" aria-hidden="true">
+            <rect x="12" y="16" width="76" height="64" rx="14" fill="#F3F6FF" stroke="#CFD9FB" stroke-width="2.4" />
+            <path d="M12 34h76" stroke="#CFD9FB" stroke-width="2.4" />
+            <path d="M30 10v12M70 10v12" stroke="#A9BAF2" stroke-width="3.4" stroke-linecap="round" />
+            <circle cx="37" cy="52" r="4.4" fill="#E7ECFF" />
+            <circle cx="50" cy="52" r="4.4" fill="#E7ECFF" />
+            <path d="M37 52v10M37 62h10" stroke="#D6DFF8" stroke-width="2" stroke-linecap="round" />
+            <rect x="60" y="46" width="14" height="16" rx="5" fill="#FFF3DC" />
+          </svg>
         </div>
-        <div class="review-reason">{{ nextReason }}</div>
-        <div class="review-line" />
+
         <div class="review-foot">
           <div class="due">
-            <span class="eyebrow">今日待复习</span>
-            <div><b>{{ dash.dueToday }}</b><em>词</em></div>
+            <span class="foot-label">今日待复习</span>
+            <div class="due-num">{{ dash.dueToday }}<em>词</em></div>
           </div>
           <div class="delay">
-            <span class="eyebrow">延后余量</span>
+            <span class="foot-label">延后余量</span>
             <div class="pips">
               <i v-for="(filled, i) in delayPips" :key="i" :class="{ on: filled }" />
             </div>
             <span class="delay-note">剩 {{ dash.delayQuota - dash.delayUsed }}/{{ dash.delayQuota }} · 每次 {{ dash.delayMinutes }} 分钟</span>
           </div>
         </div>
-        <div v-if="dash.dueTomorrow > 0 || dash.dueAfterTomorrow > 0" class="review-plan">
-          <span>明天 <b>{{ dash.dueTomorrow }}</b> 词</span>
-          <span>后天 <b>{{ dash.dueAfterTomorrow }}</b> 词</span>
-        </div>
+
+        <button
+          v-if="dash.reviewDue > 0"
+          class="review-link"
+          type="button"
+          :disabled="startingReview"
+          @click="startReview"
+        >
+          {{ startingReview ? '启动中…' : '立即复习 →' }}
+        </button>
       </div>
 
-      <button
-        class="panel wrong-panel"
-        :class="{ 'is-active': dash.wrongTotal > 0 }"
-        @click="router.push('/wrongs')"
-      >
-        <div class="panel-head">
-          <span class="eyebrow">错词本</span>
-          <n-icon
-            :component="dash.wrongTotal > 0 ? AlertCircleOutline : CheckmarkCircleOutline"
-            :size="16"
-            :class="dash.wrongTotal > 0 ? 'text-danger' : 'text-brand'"
-          />
+      <button class="card wrong-card" type="button" @click="router.push('/wrongs')">
+        <div class="card-head">
+          <n-icon :component="NotificationsOutline" :size="16" class="head-ico pink" />
+          <span class="pink-ink">错词本</span>
+          <span v-if="dash.wrongToday > 0" class="count">{{ dash.wrongToday }}</span>
         </div>
         <div class="wrong-count">{{ dash.wrongTotal }}</div>
         <div class="wrong-copy">
           {{ dash.wrongTotal > 0 ? `今日答错 ${dash.wrongToday} 个 · 只有手动移出才会消失` : '还没答错过，保持住' }}
         </div>
-        <div class="wrong-link">
+        <span class="wrong-link">
           查看错词本
           <n-icon :component="ArrowForwardOutline" :size="13" />
-        </div>
+        </span>
+        <svg class="wrong-art" viewBox="0 0 100 84" aria-hidden="true">
+          <rect x="26" y="20" width="52" height="44" rx="10" fill="#FFDCE7" transform="rotate(-8 52 42)" />
+          <rect x="34" y="16" width="52" height="44" rx="10" fill="#FFE9F0" stroke="#FFC9DA" stroke-width="2" transform="rotate(6 60 38)" />
+          <path d="M64 34l2.6 6 6 .8-4.4 4.1 1.1 6-5.3-2.9-5.3 2.9 1.1-6-4.4-4.1 6-.8z" fill="#F06B91" opacity=".5" transform="rotate(6 60 38)" />
+        </svg>
       </button>
 
-      <div class="panel tools-panel">
-        <div class="panel-head"><span class="eyebrow">工具</span></div>
-        <button class="tool-row" @click="router.push('/words')">
-          <n-icon :component="LibraryOutline" :size="15" />
+      <div class="card tools-card">
+        <div class="card-head">
+          <n-icon :component="BuildOutline" :size="16" class="head-ico" />
+          <span>工具</span>
+        </div>
+        <button class="tool-row" type="button" @click="router.push('/words')">
+          <n-icon :component="LibraryOutline" :size="15" class="tool-ico" />
           <span class="tool-name">词库</span>
           <span class="tool-meta">{{ lists.length }} 个词表</span>
+          <span class="tool-arrow">›</span>
         </button>
-        <button class="tool-row" @click="openPractice">
-          <n-icon :component="CreateOutline" :size="15" />
+        <button class="tool-row" type="button" @click="openPractice">
+          <n-icon :component="CreateOutline" :size="15" class="tool-ico" />
           <span class="tool-name">打字练习</span>
           <span class="tool-meta">不计进度</span>
+          <span class="tool-arrow">›</span>
         </button>
-        <button class="tool-row" @click="router.push('/reinforce')">
-          <n-icon :component="BarbellOutline" :size="15" />
+        <button class="tool-row" type="button" @click="router.push('/reinforce')">
+          <n-icon :component="BarbellOutline" :size="15" class="tool-ico amber" />
           <span class="tool-name">练习巩固</span>
           <span class="tool-meta">5 种练法</span>
+          <span class="tool-arrow">›</span>
         </button>
-        <button class="tool-row" @click="router.push('/stats')">
-          <n-icon :component="AnalyticsOutline" :size="15" />
+        <button class="tool-row" type="button" @click="router.push('/stats')">
+          <n-icon :component="AnalyticsOutline" :size="15" class="tool-ico" />
           <span class="tool-name">学习统计</span>
-          <span class="tool-meta">连贯天数</span>
+          <span class="tool-meta">近 7 天数</span>
+          <span class="tool-arrow">›</span>
         </button>
         <div class="tools-foot">待补充释义 {{ dash.needMeaning }} 条</div>
       </div>
     </section>
 
-    <section class="panel rounds-panel">
-      <div class="panel-head">
-        <span class="eyebrow">最近几轮</span>
-        <button class="text-link" @click="router.push('/stats')">全部统计 →</button>
+    <section class="card rounds-card">
+      <div class="card-head">
+        <n-icon :component="BarChartOutline" :size="16" class="head-ico" />
+        <span>最近几轮</span>
+        <button class="text-link" type="button" @click="router.push('/stats')">全部统计 →</button>
       </div>
       <div v-if="dash.recentRounds.length" class="rounds">
         <div class="rounds-head">
@@ -491,365 +571,563 @@ function goPrimary(): void {
 .dash {
   margin: 0 auto;
   max-width: 1180px;
-  padding: 26px 30px 28px;
+  padding: 14px 32px 36px;
 }
 
-.eyebrow {
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  color: var(--color-muted);
-}
-
+/* ---------- 问候区 ---------- */
 .dash-head {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 18px;
+  gap: 24px;
+  margin-bottom: 12px;
+}
+
+.date-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted-ink);
 }
 
 .greeting {
-  margin: 5px 0 0;
-  font-size: 24px;
-  font-weight: 700;
+  margin: 6px 0 0;
+  font-size: 30px;
+  font-weight: 800;
   line-height: 1.2;
-  letter-spacing: -0.01em;
-  color: var(--color-ink);
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+
+/* 粉色手绘下划线：全页唯一一处笔画装饰 */
+.hand {
+  position: relative;
+  display: inline-block;
+  padding-right: 10px;
+}
+
+.hand::after {
+  content: '';
+  position: absolute;
+  left: 7px;
+  right: -8px;
+  bottom: -8px;
+  height: 9px;
+  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 12' preserveAspectRatio='none'><path d='M2 8 Q 50 2 100 7 T 198 5' fill='none' stroke='%23F06B91' stroke-width='5' stroke-linecap='round'/></svg>") no-repeat center / 100% 100%;
+  opacity: 0.55;
+  pointer-events: none;
 }
 
 .subline {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--color-muted);
-}
-
-.head-side {
   display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.mode-chip {
-  display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--color-line);
-  border-radius: 999px;
-  background: var(--color-surface);
-  padding: 5px 11px;
-  font-size: 10.5px;
-  color: var(--color-muted);
-  white-space: nowrap;
+  margin: 7px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
 }
 
-.mode-chip .dot {
-  height: 5px;
-  width: 5px;
-  border-radius: 50%;
-  background: var(--color-brand);
+.spark svg {
+  height: 14px;
+  width: 14px;
+  fill: var(--amber);
 }
 
-.hero {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(240px, 1fr);
-  gap: 30px;
-  overflow: hidden;
-  border-radius: 18px;
-  padding: 24px 30px;
-  background:
-    radial-gradient(
-      120% 160% at 88% -30%,
-      color-mix(in srgb, var(--color-brand-fill) 58%, #0e2a1f) 0%,
-      transparent 55%
-    ),
-    linear-gradient(
-      140deg,
-      color-mix(in srgb, var(--color-brand-fill) 46%, #0c241a) 0%,
-      color-mix(in srgb, var(--color-brand-fill) 30%, #081b14) 100%
-    );
-  color: #f6f1e4;
-  box-shadow:
-    0 18px 40px color-mix(in srgb, var(--color-brand-press) 28%, transparent),
-    inset 0 1px 0 rgb(255 255 255 / 0.08);
-}
-
-.hero-main,
-.hero-side {
-  position: relative;
-  z-index: 1;
-}
-
-.hero-eyebrow {
+.head-actions {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 10.5px;
+  padding-top: 8px;
+}
+
+.pill {
+  display: inline-flex;
+  height: 36px;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  padding: 0 14px;
+  font-size: 12.5px;
   font-weight: 600;
-  letter-spacing: 0.16em;
-  color: rgb(246 241 228 / 0.55);
+  color: var(--ink-2);
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: var(--sh-xs);
+  transition:
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease),
+    background var(--t-fast) var(--ease);
 }
 
-.hero-list {
-  padding-left: 10px;
-  border-left: 1px solid rgb(246 241 228 / 0.2);
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  color: rgb(246 241 228 / 0.75);
+.pill:hover {
+  border-color: var(--primary-line);
+  background: var(--soft);
+  color: var(--primary);
 }
 
-.hero-goal {
-  border: 1px solid rgb(246 241 228 / 0.2);
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 10px;
+.pill:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--primary) 32%, transparent);
+  outline-offset: 2px;
+}
+
+.crown {
+  height: 15px;
+  width: 15px;
+  flex: none;
+  fill: var(--amber);
+}
+
+.pill-name {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pill-count {
   font-weight: 500;
-  letter-spacing: 0.04em;
-  color: rgb(246 241 228 / 0.7);
+  color: var(--muted-ink);
   font-variant-numeric: tabular-nums;
 }
 
-.hero-goal.done {
-  border-color: rgb(217 169 98 / 0.55);
-  background: rgb(217 169 98 / 0.14);
-  color: #ecd3a6;
+.pill-arrow {
+  color: var(--muted);
+}
+
+.pill-add {
+  color: var(--ink);
+}
+
+/* ---------- 主数据卡 ---------- */
+.hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 278px 236px;
+  align-items: center;
+  overflow: visible;
+  border: 1px solid var(--primary-line);
+  border-radius: var(--r-xl);
+  background: linear-gradient(150deg, var(--soft-blue) 0%, var(--soft-lav) 100%);
+  padding: 18px 24px;
+  box-shadow: var(--sh-xs);
+}
+
+.hero-main {
+  min-width: 0;
+}
+
+.hero-meta {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 11.5px;
+  color: var(--muted-ink);
+}
+
+.meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.meta-item :deep(svg) {
+  color: var(--primary);
+}
+
+.meta-sep {
+  height: 12px;
+  width: 1px;
+  flex: none;
+  background: var(--line-strong);
+}
+
+.meta-list {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.goal {
+  display: inline-flex;
+  height: 24px;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  border: 1px solid var(--primary-line);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+  padding: 0 9px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.goal svg {
+  height: 11px;
+  width: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.goal.done {
+  border-color: color-mix(in srgb, var(--green) 34%, var(--surface));
+  background: var(--green-soft);
+  color: var(--green-ink);
 }
 
 .hero-count {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 8px;
   margin-top: 8px;
 }
 
-.hero-num {
-  font-family: var(--font-term);
-  font-size: 58px;
-  font-weight: 600;
-  line-height: 0.92;
-  letter-spacing: -0.02em;
-  color: #f7f2e5;
+.hero-count b {
+  font-size: 60px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 
-.hero-unit {
-  font-size: 14px;
-  color: rgb(246 241 228 / 0.62);
+.hero-count span {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-2);
 }
 
 .hero-copy {
-  margin: 10px 0 0;
+  margin: 9px 0 0;
   font-size: 12.5px;
-  color: rgb(246 241 228 / 0.66);
+  line-height: 1.6;
+  color: var(--muted-ink);
 }
 
 .hero-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
-  margin-top: 15px;
+  margin-top: 16px;
 }
 
 .btn {
   display: inline-flex;
-  height: 38px;
+  height: 40px;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 7px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--r-sm);
   padding: 0 18px;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
-}
-
-.btn:active:not(:disabled) {
-  transform: translateY(1px);
+  transition:
+    background var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    box-shadow var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
 }
 
 .btn-primary {
-  background: #f2e7cd;
-  color: color-mix(in srgb, var(--color-brand-fill) 62%, #0b1d14);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 0.16);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 90%, #000) 0%, var(--brand-press) 100%);
+  color: var(--on-brand);
+  box-shadow: var(--sh-primary);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #fffaf0;
+  transform: translateY(-1px);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--brand) 30%, transparent);
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--brand) 24%, transparent);
 }
 
 .btn-primary:disabled {
   opacity: 0.42;
   cursor: not-allowed;
   box-shadow: none;
+  transform: none;
 }
 
-.btn-ghost {
-  background: transparent;
-  border-color: rgb(246 241 228 / 0.24);
-  color: rgb(246 241 228 / 0.85);
+.btn-secondary {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--sh-xs);
 }
 
-.btn-ghost:hover {
-  background: rgb(255 255 255 / 0.05);
-  border-color: rgb(246 241 228 / 0.45);
+.btn-secondary:hover:not(:disabled) {
+  border-color: var(--primary-line);
+  background: var(--soft);
+  color: var(--primary);
 }
 
-.hero-side {
+.btn-secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.hero-art {
+  position: relative;
+  align-self: end;
+  height: 0;
+  pointer-events: none;
+}
+
+/* 猫从卡片顶边“长”出去一截：绝对定位不撑高卡片，底部贴住内容区下沿 */
+.hero-cat {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  display: block;
+  width: auto;
+  height: 236px;
+  max-width: none;
+  transform: translateX(-50%);
+  object-fit: contain;
+  user-select: none;
+}
+
+.hero-stats {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  border-left: 1px solid rgb(246 241 228 / 0.14);
-  padding-left: 30px;
+  gap: 3px;
+  border-left: 1px solid var(--primary-line);
+  padding-left: 24px;
 }
 
-.hero-stat {
+.stat-row {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 6px 0;
-  border-bottom: 1px solid rgb(246 241 228 / 0.1);
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 12px;
+  color: var(--ink-2);
 }
 
-.hero-stat span {
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  color: rgb(246 241 228 / 0.55);
+.ico {
+  flex: none;
 }
 
-.hero-stat b {
-  font-family: var(--font-term);
-  font-size: 22px;
-  font-weight: 600;
-  color: #f6f1e4;
+.ico-blue {
+  color: var(--primary);
+}
+
+.ico-green {
+  color: var(--green);
+}
+
+.ico-amber {
+  color: var(--amber);
+}
+
+.stat-row b {
+  margin-left: auto;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 
-.hero-stat em {
-  margin-left: 4px;
+.stat-row em {
+  margin-left: 3px;
   font-size: 11px;
   font-style: normal;
-  color: rgb(246 241 228 / 0.5);
+  font-weight: 500;
+  color: var(--muted-ink);
+  letter-spacing: 0;
 }
 
-.hero-progress {
-  margin-top: 13px;
+.progress-row {
+  margin-top: 9px;
 }
 
-.hero-progress-head {
+.progress-head {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  font-size: 10.5px;
-  color: rgb(246 241 228 / 0.55);
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+.progress-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.progress-num {
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 
 .track {
-  height: 4px;
+  height: 6px;
   margin-top: 6px;
   overflow: hidden;
-  border-radius: 999px;
-  background: rgb(246 241 228 / 0.14);
+  border-radius: var(--r-pill);
+  background: var(--primary-line);
 }
 
 .fill {
   height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #d9a962, #ecd3a6);
-  transition: width 300ms ease;
+  border-radius: var(--r-pill);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 62%, #fff), var(--brand));
+  transition: width 300ms var(--ease);
 }
 
-.hero-mark {
-  position: absolute;
-  top: -38px;
-  right: 18px;
-  font-family: var(--font-term);
-  font-size: 190px;
-  line-height: 1;
-  color: rgb(246 241 228 / 0.045);
-  pointer-events: none;
-  user-select: none;
-}
-
+/* ---------- 三张卡 ---------- */
 .grid-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.95fr) minmax(0, 0.95fr);
-  gap: 14px;
-  margin-top: 14px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.88fr);
+  gap: 16px;
+  margin-top: 16px;
 }
 
-.panel {
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  padding: 16px 18px;
-  box-shadow: 0 1px 2px rgb(28 36 31 / 0.03);
+.card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  padding: 15px 17px;
+  box-shadow: var(--sh-xs);
 }
 
-.panel-head {
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.head-ico {
+  flex: none;
+  color: var(--primary);
+}
+
+.head-ico.pink {
+  color: var(--pink);
+}
+
+.tag {
+  display: inline-flex;
+  height: 22px;
+  align-items: center;
+  margin-left: auto;
+  border: 1px solid var(--primary-line);
+  border-radius: var(--r-pill);
+  background: var(--primary-soft);
+  padding: 0 9px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--primary);
+  white-space: nowrap;
+}
+
+.tag.is-due {
+  border-color: color-mix(in srgb, var(--pink) 30%, var(--surface));
+  background: var(--pink-soft);
+  color: var(--pink-ink);
+}
+
+/* 复习节奏 */
+.review-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.review-body {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-}
-
-.review-time {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
   margin-top: 10px;
 }
 
+.review-big {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
 .review-clock {
-  font-family: var(--font-term);
   font-size: 32px;
-  line-height: 1;
-  letter-spacing: -0.01em;
-  color: var(--color-ink);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 
-.review-countdown {
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-accent) 12%, var(--color-raised));
-  padding: 3px 8px;
-  font-size: 11px;
-  color: color-mix(in srgb, var(--color-accent) 72%, var(--color-ink));
-}
-
-.review-reason {
+.review-note {
   margin-top: 5px;
   font-size: 11.5px;
-  color: var(--color-muted);
+  color: var(--muted-ink);
 }
 
-.review-line {
-  height: 1px;
-  margin: 13px 0 12px;
-  background: var(--color-line);
+.review-art {
+  height: 66px;
+  width: 72px;
+  flex: none;
+  opacity: 0.9;
 }
 
 .review-foot {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 14px;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
 }
 
-.due b {
-  display: inline-block;
+.foot-label {
+  display: block;
+  font-size: 10.5px;
+  color: var(--muted-ink);
+}
+
+.due-num {
   margin-top: 2px;
-  font-family: var(--font-term);
-  font-size: 26px;
-  font-weight: 600;
-  line-height: 1;
+  font-size: 23px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 
-.due em {
+.due-num em {
   margin-left: 3px;
-  font-size: 11px;
+  font-size: 10.5px;
   font-style: normal;
-  color: var(--color-muted);
+  font-weight: 500;
+  color: var(--muted-ink);
+  letter-spacing: 0;
 }
 
 .delay {
@@ -860,130 +1138,158 @@ function goPrimary(): void {
   display: flex;
   justify-content: flex-end;
   gap: 4px;
-  margin-top: 7px;
+  margin-top: 6px;
 }
 
 .pips i {
   height: 4px;
-  width: 14px;
+  width: 13px;
   border-radius: 2px;
-  background: var(--color-line);
+  background: var(--line);
 }
 
 .pips i.on {
-  background: var(--color-brand);
+  background: var(--primary);
 }
 
 .delay-note {
   display: block;
   margin-top: 5px;
-  font-size: 10.5px;
-  color: var(--color-muted);
+  font-size: 10px;
+  color: var(--muted-ink);
 }
 
-.review-plan {
-  display: flex;
-  gap: 14px;
-  margin-top: 10px;
-  font-size: 10.5px;
-  color: var(--color-muted);
-}
-
-.review-plan b {
-  font-family: var(--font-term);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-ink);
-  font-variant-numeric: tabular-nums;
-}
-
-.mini-btn {
-  border: 1px solid color-mix(in srgb, var(--color-brand) 30%, var(--color-raised));
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-brand) 8%, var(--color-raised));
-  padding: 5px 12px;
+.review-link {
+  align-self: flex-end;
+  margin-top: 8px;
+  border: 0;
+  background: transparent;
+  padding: 0;
   font-size: 11px;
   font-weight: 600;
-  color: var(--color-brand);
+  color: var(--primary);
   cursor: pointer;
-  transition: background-color 140ms ease;
 }
 
-.mini-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-brand) 14%, var(--color-raised));
+.review-link:hover {
+  color: var(--primary-hover);
 }
 
-.mini-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+.review-link:disabled {
+  color: var(--muted-2);
+  cursor: default;
 }
 
-.wrong-panel {
+/* 错词本 */
+.wrong-card {
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  border-color: color-mix(in srgb, var(--pink) 34%, var(--surface));
+  background: var(--soft-pink);
   text-align: left;
   font: inherit;
-  color: inherit;
   cursor: pointer;
-  transition: border-color 140ms ease, transform 140ms ease, background-color 140ms ease;
+  transition:
+    transform var(--t-base) var(--ease),
+    box-shadow var(--t-base) var(--ease),
+    border-color var(--t-base) var(--ease);
 }
 
-.wrong-panel:hover {
-  border-color: color-mix(in srgb, var(--color-brand) 35%, var(--color-raised));
-  transform: translateY(-1px);
+.wrong-card:hover {
+  transform: translateY(-2px);
+  border-color: #FFC4D7;
+  box-shadow: var(--sh-sm);
 }
 
-.wrong-panel.is-active {
-  border-color: color-mix(in srgb, var(--color-danger) 26%, var(--color-raised));
-  background: linear-gradient(165deg, var(--color-surface), color-mix(in srgb, var(--color-danger) 4%, var(--color-raised)));
+.wrong-card:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--pink) 30%, transparent);
+  outline-offset: 2px;
 }
 
-.wrong-count {
-  margin-top: 8px;
-  font-family: var(--font-term);
-  font-size: 40px;
-  line-height: 1;
-  color: var(--color-ink);
+.pink-ink {
+  color: var(--pink-ink);
+}
+
+.count {
+  display: inline-grid;
+  min-width: 18px;
+  height: 18px;
+  place-items: center;
+  margin-left: auto;
+  border-radius: var(--r-pill);
+  background: var(--pink);
+  padding: 0 5px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
   font-variant-numeric: tabular-nums;
 }
 
-.wrong-panel.is-active .wrong-count {
-  color: var(--color-danger);
+.wrong-count {
+  position: relative;
+  z-index: 1;
+  margin-top: 8px;
+  font-size: 38px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  color: var(--pink-ink);
+  font-variant-numeric: tabular-nums;
 }
 
 .wrong-copy {
-  margin-top: 4px;
-  font-size: 11.5px;
-  color: var(--color-muted);
+  position: relative;
+  z-index: 1;
+  margin-top: 5px;
+  max-width: 88%;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-2);
 }
 
 .wrong-link {
-  display: flex;
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-self: flex-start;
   align-items: center;
   gap: 4px;
   margin-top: auto;
-  padding-top: 12px;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--color-brand);
+  border-radius: var(--r-pill);
+  background: var(--pink-soft);
+  padding: 5px 11px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--pink-ink);
 }
 
-.tools-panel {
+.wrong-art {
+  position: absolute;
+  right: -6px;
+  top: 42px;
+  height: 78px;
+  width: 92px;
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+/* 工具 */
+.tools-card {
   display: flex;
   flex-direction: column;
 }
 
 .tool-row {
   display: flex;
+  height: 31px;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   border: 0;
-  border-top: 1px solid var(--color-line);
   background: transparent;
-  padding: 7px 0;
+  padding: 0;
   font-size: 12px;
-  color: var(--color-ink);
+  color: var(--ink);
   text-align: left;
   cursor: pointer;
 }
@@ -992,31 +1298,72 @@ function goPrimary(): void {
   margin-top: 6px;
 }
 
-.tool-row:hover .tool-name {
-  color: var(--color-brand);
+.tool-ico {
+  flex: none;
+  color: var(--primary);
+  opacity: 0.92;
+}
+
+.tool-ico.amber {
+  color: var(--amber);
 }
 
 .tool-name {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .tool-meta {
   margin-left: auto;
   font-size: 10.5px;
-  color: var(--color-muted);
+  color: var(--muted-ink);
+}
+
+.tool-arrow {
+  font-size: 13px;
+  line-height: 1;
+  color: var(--muted-2);
+}
+
+.tool-row:hover .tool-name {
+  color: var(--primary);
+}
+
+.tool-row:hover .tool-arrow {
+  color: var(--primary);
+}
+
+.tool-row:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--primary) 30%, transparent);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 
 .tools-foot {
   margin-top: auto;
-  padding-top: 10px;
-  border-top: 1px dashed var(--color-line);
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
   font-size: 10.5px;
-  color: var(--color-muted);
+  color: var(--muted-ink);
 }
 
-.rounds-panel {
-  margin-top: 14px;
-  padding-bottom: 10px;
+/* ---------- 最近几轮 ---------- */
+.rounds-card {
+  margin-top: 16px;
+}
+
+.text-link {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 11px;
+  color: var(--muted-ink);
+  cursor: pointer;
+  transition: color var(--t-fast) var(--ease);
+}
+
+.text-link:hover {
+  color: var(--primary);
 }
 
 .rounds {
@@ -1026,16 +1373,17 @@ function goPrimary(): void {
 .rounds-head,
 .round-row {
   display: grid;
-  grid-template-columns: 100px 160px 160px minmax(0, 1fr);
+  grid-template-columns: 120px 160px 160px minmax(0, 1fr);
   align-items: center;
 }
 
 .rounds-head {
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--line);
   padding: 6px 0;
   font-size: 10px;
-  letter-spacing: 0.1em;
-  color: var(--color-muted);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--muted-2);
 }
 
 .rounds-head span:last-child {
@@ -1043,9 +1391,10 @@ function goPrimary(): void {
 }
 
 .round-row {
-  border-bottom: 1px solid color-mix(in srgb, var(--color-line) 65%, transparent);
-  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  padding: 9px 0;
   font-size: 12.5px;
+  color: var(--ink-2);
 }
 
 .round-row:last-child {
@@ -1054,115 +1403,47 @@ function goPrimary(): void {
 
 .round-status {
   justify-self: end;
-  border-radius: 999px;
-  background: var(--color-canvas);
-  padding: 2px 8px;
-  font-size: 10.5px;
-  color: var(--color-muted);
+  border-radius: var(--r-pill);
+  padding: 2px 9px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted-ink);
+  background: var(--soft);
 }
 
 .round-status.is-done {
-  background: color-mix(in srgb, var(--color-brand) 9%, var(--color-raised));
-  color: var(--color-brand);
+  background: var(--green-soft);
+  color: var(--green-ink);
 }
 
 .round-status.is-aborted {
-  background: color-mix(in srgb, var(--color-danger) 8%, var(--color-raised));
-  color: var(--color-danger);
+  background: var(--danger-soft);
+  color: var(--danger-ink);
 }
 
 .round-status.is-skipped {
-  background: color-mix(in srgb, var(--color-accent) 10%, var(--color-raised));
-  color: color-mix(in srgb, var(--color-accent) 72%, var(--color-ink));
+  background: var(--amber-soft);
+  color: var(--amber-ink);
 }
 
-.text-link {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  font-size: 11px;
-  color: var(--color-muted);
-  cursor: pointer;
-}
-
-.text-link:hover {
-  color: var(--color-brand);
+.round-status.is-open {
+  background: var(--primary-soft);
+  color: var(--primary);
 }
 
 .rounds-empty {
   padding: 18px 0 12px;
   font-size: 12px;
-  color: var(--color-muted);
+  color: var(--muted-ink);
 }
 
-@media (max-width: 1120px) {
-  .grid-row {
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-  }
 
-  .tools-panel {
-    grid-column: 1 / -1;
-  }
-
-  .tools-panel .tool-row {
-    display: inline-flex;
-    gap: 7px;
-    border-top: 0;
-    padding: 7px 14px 0 0;
-  }
-
-  .tools-panel .tool-row:first-of-type {
-    margin-top: 8px;
-  }
-
-  .tools-foot {
-    margin-top: 10px;
-  }
-}
-
-@media (max-width: 980px) {
-  .dash {
-    padding: 22px;
-  }
-
-  .hero {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 18px;
-  }
-
-  .hero-side {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0 18px;
-    border-left: 0;
-    border-top: 1px solid rgb(246 241 228 / 0.14);
-    padding-top: 12px;
-    padding-left: 0;
-  }
-
-  .hero-stat {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 3px;
-    border-bottom: 0;
-  }
-
-  .hero-progress {
-    grid-column: 1 / -1;
-    margin-top: 4px;
-  }
-
-  .hero-mark {
-    font-size: 150px;
-  }
-}
-
-/* 打字练习范围选择 */
+/* ---------- 打字练习弹窗 ---------- */
 .scope-hint {
   margin: -2px 0 14px;
   font-size: 12px;
   line-height: 1.6;
-  color: var(--color-muted);
+  color: var(--muted-ink);
 }
 
 .scope-list {
@@ -1175,24 +1456,27 @@ function goPrimary(): void {
   display: flex;
   align-items: center;
   gap: 12px;
-  border: 1px solid var(--color-line);
-  border-radius: 12px;
-  background: var(--color-surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
   padding: 10px 13px;
   text-align: left;
   cursor: pointer;
   transition:
-    border-color 0.15s ease,
-    background 0.15s ease;
+    border-color var(--t-fast) var(--ease),
+    background var(--t-fast) var(--ease),
+    box-shadow var(--t-fast) var(--ease);
 }
 
 .scope-card:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--color-brand) 45%, var(--color-line));
+  border-color: var(--primary-line);
+  background: var(--soft);
 }
 
 .scope-card.is-active {
-  border-color: var(--color-brand);
-  background: color-mix(in srgb, var(--color-brand) 7%, var(--color-surface));
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 10%, transparent);
 }
 
 .scope-card:disabled {
@@ -1201,7 +1485,7 @@ function goPrimary(): void {
 }
 
 .scope-card:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--color-brand) 55%, transparent);
+  outline: 3px solid color-mix(in srgb, var(--primary) 32%, transparent);
   outline-offset: 2px;
 }
 
@@ -1212,13 +1496,13 @@ function goPrimary(): void {
   flex: none;
   place-items: center;
   border-radius: 9px;
-  background: color-mix(in srgb, var(--color-brand) 9%, var(--color-raised));
-  color: var(--color-brand);
+  background: var(--primary-soft);
+  color: var(--primary);
 }
 
 .scope-card.is-wrong .scope-ico {
-  background: color-mix(in srgb, var(--color-danger) 10%, var(--color-raised));
-  color: var(--color-danger);
+  background: var(--pink-soft);
+  color: var(--pink-ink);
 }
 
 .scope-body {
@@ -1233,30 +1517,30 @@ function goPrimary(): void {
   font-size: 13px;
   font-weight: 600;
   line-height: 1.4;
-  color: var(--color-ink);
+  color: var(--ink);
 }
 
 .scope-desc {
   font-size: 11px;
   line-height: 1.5;
-  color: var(--color-muted);
+  color: var(--muted-ink);
 }
 
 .scope-count {
   flex: none;
-  border: 1px solid var(--color-line);
-  border-radius: 999px;
-  background: var(--color-surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface);
   padding: 2px 8px;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  color: var(--color-muted);
+  color: var(--muted-ink);
   white-space: nowrap;
 }
 
 .scope-card.is-active .scope-count {
-  border-color: color-mix(in srgb, var(--color-brand) 35%, var(--color-line));
-  color: var(--color-brand);
+  border-color: var(--primary-line);
+  color: var(--primary);
 }
 
 .scope-radio {
@@ -1265,21 +1549,23 @@ function goPrimary(): void {
   width: 16px;
   flex: none;
   place-items: center;
-  border: 1.5px solid var(--color-line);
+  border: 1.5px solid var(--line-ctl);
   border-radius: 50%;
-  transition: border-color 0.15s ease;
+  background: var(--surface);
+  transition: border-color var(--t-fast) var(--ease);
 }
 
 .scope-card.is-active .scope-radio {
-  border-color: var(--color-brand);
+  border-color: var(--primary);
+  background: var(--primary);
 }
 
 .scope-card.is-active .scope-radio::after {
   content: '';
-  height: 8px;
-  width: 8px;
+  height: 6px;
+  width: 6px;
   border-radius: 50%;
-  background: var(--color-brand);
+  background: #fff;
 }
 
 .pm-foot {
@@ -1291,12 +1577,149 @@ function goPrimary(): void {
 
 .pm-hint {
   font-size: 11px;
-  color: var(--color-muted);
+  color: var(--muted-ink);
 }
 
 .pm-actions {
   display: flex;
   flex: none;
   gap: 8px;
+}
+
+/* ---------- 窄窗 ---------- */
+@media (max-width: 1180px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr) 196px 206px;
+    padding: 20px 22px;
+  }
+
+  .hero-count b {
+    font-size: 52px;
+  }
+
+  /* 窄窗不再出血，回到常规布局，避免压到统计列 */
+  .hero-art {
+    position: static;
+    display: grid;
+    height: auto;
+    place-items: center;
+  }
+
+  .hero-cat {
+    position: static;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 172px;
+    transform: none;
+  }
+}
+
+@media (max-width: 1100px) {
+  .goal {
+    margin-left: 2px;
+  }
+}
+
+@media (max-width: 1040px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr) 206px;
+  }
+
+  .hero-art {
+    display: none;
+  }
+
+  .grid-row {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+
+  .tools-card {
+    grid-column: 1 / -1;
+  }
+
+  .tools-card .tool-row {
+    display: inline-flex;
+    width: auto;
+    margin-right: 22px;
+  }
+
+  .tools-card .tool-meta {
+    margin-left: 6px;
+  }
+
+  .tools-foot {
+    margin-top: 8px;
+  }
+}
+
+@media (max-width: 900px) {
+  .dash {
+    padding: 20px;
+  }
+
+  .dash-head {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .head-actions {
+    padding-top: 0;
+  }
+
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .hero-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 20px;
+    border-left: 0;
+    border-top: 1px solid var(--primary-line);
+    padding-top: 12px;
+    padding-left: 0;
+  }
+
+  .progress-row {
+    grid-column: 1 / -1;
+  }
+
+  .grid-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .review-art,
+  .wrong-art {
+    display: none;
+  }
+
+  .rounds-head,
+  .round-row {
+    grid-template-columns: 90px 1fr 1fr auto;
+  }
+
+  .pill-name {
+    max-width: 120px;
+  }
+}
+
+@media (max-width: 620px) {
+  .hero-count b {
+    font-size: 44px;
+  }
+
+  .head-actions {
+    flex-wrap: wrap;
+  }
+
+  .pill-count {
+    display: none;
+  }
+
+  .review-art {
+    display: none;
+  }
 }
 </style>

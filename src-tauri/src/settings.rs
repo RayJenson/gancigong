@@ -3,18 +3,22 @@ use crate::models::Settings;
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::{json, Value};
 
-const KEYS: [&str; 20] = [
+const KEYS: [&str; 26] = [
     "windows",
     "intervalMinutes",
     "wordsPerRound",
     "dailyNewWords",
     "mode",
     "practiceMode",
+    "learnOrder",
     "lockLevel",
     "lockAllDisplays",
     "delayQuotaPerDay",
     "delayMinutes",
     "ttsEnabled",
+    "ttsVoice",
+    "ttsEngine",
+    "ttsProxy",
     "autostart",
     "activeListId",
     "themeMode",
@@ -24,6 +28,8 @@ const KEYS: [&str; 20] = [
     "floatBall",
     "floatX",
     "floatY",
+    "updateAutoCheck",
+    "updateCheckedAt",
 ];
 
 pub fn load(conn: &Connection) -> Settings {
