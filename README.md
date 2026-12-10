@@ -460,7 +460,7 @@ Tauri 官方打包会从 GitHub 下载 NSIS 工具链；网络受限时该步骤
 安装包输出位置：
 
 ```
-src-tauri/target/release/bundle/nsis/赶词工_0.4.0_x64-setup.exe
+src-tauri/target/release/bundle/nsis/赶词工_0.5.0_x64-setup.exe
 ```
 
 仓库 `releases/` 目录也保留同一份安装包，便于直接从仓库下载。
@@ -502,7 +502,7 @@ node scripts/cdp-eval.mjs "(await window.ganci.settingsAll()).dictionary"
 
 ## 更新日志
 
-### 未发布（当前主线）
+### 0.5.0
 
 - **内置词书**：初中 / 高中 / 四级 / 六级 / 考研 / 托福六本共 30,677 词随包发布，首次启动自动导入，附例句、真题、同近义词、同根词与记忆法
 - **语境学习**：自己的视频 + 自己的字幕，只高亮词库里的词；分组追剧、SRT / VTT / TXT 解析、滚动字幕清洗、逐词时间轴、字幕延迟、画面截图、点词入错词本
