@@ -29,3 +29,17 @@ Thumbs.db
 
 # 宣传片工程（Remotion）整套排除：字体、音效、取景图都能重新生成，不进仓库
 promo/
+
+# 本地调试探针：只在开发机上用来做 WebView2 / IPC 验收，不随仓库分发
+scripts/*-probe.mjs
+scripts/*-smoke.mjs
+scripts/*-verify.mjs
+scripts/*-measure.mjs
+scripts/kiosk-selftest.mjs
+scripts/cdp-eval.mjs
+scripts/shot.mjs
+scripts/fs-live.mjs
+scripts/reset-due.mjs
+
+# 设计参考素材（图标原图等），成品已放进 src-tauri/icons 与 resources
+vibe_images/

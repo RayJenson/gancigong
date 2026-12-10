@@ -371,7 +371,7 @@ npm run dict:build
 │  ├─ wordbooks/         # 六本内置词书 *.json.gz + manifest.json
 │  ├─ kiosk-lock.ps1     # Kiosk 级低级键盘钩子
 │  └─ tray.png
-├─ scripts/              # 词典 / 词书构建、安装包构建、CDP 验收探针
+├─ scripts/              # 词典 / 词书构建、安装包构建、启动脚本
 ├─ samples/              # 示例 CSV
 ├─ download_ted.py       # 开发期语料下载器（不随包发布）
 └─ docs/                 # PRD、UI 规范、截图、语境学习实现文档、视频素材清单
@@ -467,16 +467,16 @@ src-tauri/target/release/bundle/nsis/赶词工_0.5.0_x64-setup.exe
 
 如果设置了 `CARGO_TARGET_DIR`，则在对应目录的 `release/bundle/nsis/` 下。安装包未签名，首次双击运行时 Windows 可能弹出 SmartScreen 提示。
 
-### 开发期验收脚本
+### 开发期验收探针
 
-`scripts/` 下是一组不参与打包的探针。它们通过 WebView2 远程调试端口（`9222`）在真实窗口里执行脚本、读取 IPC 结果，覆盖空轮、额度、SRS、导入、Kiosk 自检、悬浮球与缩放等场景。
+开发时还有一组不参与打包、也不进版本库的探针：它们通过 WebView2 远程调试端口（`9222`）在真实窗口里执行脚本、读取 IPC 结果，覆盖空轮、额度、SRS、导入、Kiosk 自检、悬浮球与缩放等场景。这些探针只留在开发机上（`.gitignore` 里的 `scripts/*-probe.mjs` 等），不随仓库分发。
 
 PowerShell：
 
 ```powershell
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9222"
 npx tauri dev
-node scripts/cdp-eval.mjs "(await window.ganci.settingsAll()).dictionary"
+# 用任意 CDP 客户端连 9222 即可执行表达式
 ```
 
 ## 数据与隐私
