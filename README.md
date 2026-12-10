@@ -474,10 +474,10 @@ Tauri 官方打包会从 GitHub 下载 NSIS 工具链；网络受限时该步骤
 安装包输出位置：
 
 ```
-src-tauri/target/release/bundle/nsis/赶词工_0.5.0_x64-setup.exe
+src-tauri/target/release/bundle/nsis/赶词工_0.6.0_x64-setup.exe
 ```
 
-仓库 `releases/` 目录也保留同一份安装包，便于直接从仓库下载；最新版也可以从 [GitHub Releases](https://github.com/RayJenson/gancigong/releases/latest) 下载。Release 附件名为 `gancigong_0.5.0_x64-setup.exe`——GitHub 会剥离资产名里的非 ASCII 字符，与本地中文文件名内容完全一致。
+仓库 `releases/` 目录也保留同一份安装包，便于直接从仓库下载；最新版也可以从 [GitHub Releases](https://github.com/RayJenson/gancigong/releases/latest) 下载。Release 附件名为 `gancigong_0.6.0_x64-setup.exe`——GitHub 会剥离资产名里的非 ASCII 字符，与本地中文文件名内容完全一致。
 
 如果设置了 `CARGO_TARGET_DIR`，则在对应目录的 `release/bundle/nsis/` 下。安装包未签名，首次双击运行时 Windows 可能弹出 SmartScreen 提示。
 
@@ -516,7 +516,7 @@ npx tauri dev
 
 ## 更新日志
 
-### 未发布
+### 0.6.0
 
 - **桌面飘词**：屏幕顶部一条鼠标穿透的飘词带，随机把错词 / 待复习 / 今日新学横穿过去；悬停原地停住并浮出释义，点词跳详情；轨道排队、全屏抑制、复习让位、托盘静默 1 小时，1–3 轨与字号 / 颜色 / 描边 / 速度均可调
 - **悬浮球可调大小**：直径 32–96px（默认 46px，原来是写死的 54px 球 / 72px 窗口），球始终占窗口 75%、其余留给倒计时环，改尺寸以球心为基准重排并重新吸附进工作区
