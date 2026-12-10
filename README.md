@@ -440,7 +440,8 @@ npm run dict:build
 
 ### 环境要求
 
-- Windows 10 / 11（Kiosk 锁定与 NSIS 打包仅支持 Windows）
+- Windows 10 / 11（开发与打包的主线；Kiosk 锁定与 NSIS 打包仅支持 Windows）
+- macOS 12+ 或 Linux x64 也能构建运行，见下文「跨平台构建（GitHub Actions）」
 - Node.js 22+（推荐 24 LTS）
 - Rust stable + MSVC 工具链（Visual Studio Build Tools 的「使用 C++ 的桌面开发」与 Windows SDK）
 - 系统 WebView2 运行时（Windows 11 自带；Windows 10 可能需要安装）
@@ -481,6 +482,17 @@ src-tauri/target/release/bundle/nsis/赶词工_0.6.0_x64-setup.exe
 
 如果设置了 `CARGO_TARGET_DIR`，则在对应目录的 `release/bundle/nsis/` 下。安装包未签名，首次双击运行时 Windows 可能弹出 SmartScreen 提示。
 
+### 跨平台构建（GitHub Actions）
+
+`.github/workflows/build-macos-linux.yml` 负责 macOS 与 Linux：在原生环境编译，不用本机养交叉工具链。
+
+- 触发方式：推 `v*` 标签时自动构建并追加到该标签的 Release；也可以在 Actions 页面手动 Run workflow（填已有的 tag 就挂到那个 Release，留空只存为 workflow 产物）
+- macOS 走 `universal-apple-darwin`，一个 dmg 同时覆盖 Intel 与 Apple Silicon
+- Linux 用 `ubuntu-22.04` + WebKitGTK 4.1，产出 `AppImage` 与 `deb` 两种
+- 上传到 Release 时文件名统一转成 ASCII（`gancigong_0.6.0_universal.dmg` 等），否则 GitHub 会把中文剥掉
+- macOS 包既没签名也没公证：首次打开需要右键「打开」，或 `xattr -dr com.apple.quarantine /Applications/赶词工.app`。要做正式分发得配 `APPLE_CERTIFICATE`、`APPLE_ID` 等 secrets
+- Rust 侧的 Win32 调用全部在 `#[cfg(windows)]` 门控内，其它平台走 fallback；加新的平台相关代码时保持这个习惯，否则这两个 job 会直接红
+
 ### 开发期验收探针
 
 开发时还有一组不参与打包、也不进版本库的探针：它们通过 WebView2 远程调试端口（`9222`）在真实窗口里执行脚本、读取 IPC 结果，覆盖空轮、额度、SRS、导入、Kiosk 自检、悬浮球与缩放等场景。这些探针只留在开发机上（`.gitignore` 里的 `scripts/*-probe.mjs` 等），不随仓库分发。
@@ -504,7 +516,7 @@ npx tauri dev
 
 ## 已知边界
 
-- **仅支持 Windows。** Kiosk 锁定依赖 PowerShell 与 Win32 键盘钩子，NSIS 打包也只配置了 Windows。
+- **Windows 是唯一完整验证过的平台。** macOS / Linux 由 GitHub Actions 用同一份源码在原生环境构建（dmg / AppImage / deb），词库、复习、飘词、悬浮球等基础功能可用；但 Kiosk 强制锁定依赖 PowerShell 与 Win32 键盘钩子，只在 Windows 上有效，鼠标穿透、窗口置顶、透明背景这些桌面行为在非 Windows 上也还没逐一实测。
 - **`Ctrl + Alt + Del` 无法屏蔽。** 它由 winlogon 处理，任何用户态钩子都拦不住，这是设计上的最后退路。
 - **Kiosk 键盘钩子可能触发个别杀软提示。** 属于正常现象；应用级锁定不碰系统快捷键，没有这个风险。
 - **强制全屏不是防作弊系统。** 应用级锁定仍允许 Alt+Tab 离开，只是会把这轮记为中断；Kiosk 级也只拦截常见组合键。
