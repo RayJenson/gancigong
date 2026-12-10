@@ -3,7 +3,7 @@ use crate::models::Settings;
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::{json, Value};
 
-const KEYS: [&str; 26] = [
+const KEYS: [&str; 49] = [
     "windows",
     "intervalMinutes",
     "wordsPerRound",
@@ -28,8 +28,34 @@ const KEYS: [&str; 26] = [
     "floatBall",
     "floatX",
     "floatY",
+    // 悬浮球外观：尺寸与自定义图标。漏登记 = 设置页能调、重启就忘
+    "floatBallSize",
+    "floatBallImage",
     "updateAutoCheck",
     "updateCheckedAt",
+    // 桌面飘词：渲染层能改的每一项都必须在这里挂号，
+    // 漏一个就是「界面能调、退出即丢、还不报错」
+    "wordRain",
+    "wordRainSource",
+    "wordRainMinInterval",
+    "wordRainMaxInterval",
+    "wordRainPerBatch",
+    "wordRainMaxLive",
+    "wordRainSpeed",
+    "wordRainDirection",
+    "wordRainFontSize",
+    "wordRainFontFamily",
+    "wordRainColorMode",
+    "wordRainColor",
+    "wordRainOpacity",
+    "wordRainStroke",
+    "wordRainLanes",
+    "wordRainTopOffset",
+    "wordRainShowPhonetic",
+    "wordRainHoverDelay",
+    "wordRainOnlyInWindow",
+    "wordRainHideFullscreen",
+    "wordRainDisplay",
 ];
 
 pub fn load(conn: &Connection) -> Settings {

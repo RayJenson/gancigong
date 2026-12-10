@@ -311,9 +311,11 @@ html[data-skin='on'][data-theme='dark'] {
     min-height: 0;
   }
 
-  /* 悬浮球与快捷菜单是透明窗口：不要铺页面底色，只保留球和面板本身 */
+  /* 悬浮球、快捷菜单与桌面飘词都是透明窗口：不要铺页面底色 */
   html[data-window='float'],
-  html[data-window='float'] body {
+  html[data-window='float'] body,
+  html[data-window='wordrain'],
+  html[data-window='wordrain'] body {
     background: transparent;
   }
 

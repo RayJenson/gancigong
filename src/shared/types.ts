@@ -10,6 +10,14 @@ export type LockLevel = 'app' | 'kiosk'
 export type ThemeMode = 'light' | 'dark' | 'system'
 /** 主题色色板：远山蓝 / 翡翠绿 / 晴空蓝 / 玫瑰粉 / 葡萄紫 / 蜜橘橙 / 湖水青 */
 export type ThemeAccent = 'blue' | 'pine' | 'ocean' | 'sakura' | 'violet' | 'amber' | 'slate'
+/** 桌面飘词方向：rtl = 右往左（像字幕），ltr = 左往右 */
+export type WordRainDirection = 'rtl' | 'ltr'
+/** accent = 跟随主题色；solid = 固定颜色；random = 每词从主题调色板随机取 */
+export type WordRainColorMode = 'accent' | 'solid' | 'random'
+/** 取词来源：mix = 错词+待复习+今日新学 混合；wrong = 错词；due = 待复习；today = 今日新学 */
+export type WordRainSource = 'mix' | 'wrong' | 'due' | 'today'
+/** 飘词带放在哪块屏：primary = 主屏固定；cursor = 跟着鼠标走 */
+export type WordRainDisplay = 'primary' | 'cursor'
 /** 打字练习取词范围：全部 / 今日要复习 / 今日新学 / 已经学过 / 打错过 */
 export type PracticeScope = 'all' | 'dueToday' | 'learnedToday' | 'learned' | 'wrong'
 /** 练习巩固取词范围：今日已学回顾 / 错词回顾 / 复习中单词 */
@@ -59,6 +67,10 @@ export interface Settings {
   /** 悬浮球上次的位置（逻辑像素），null = 默认位置 */
   floatX: number | null
   floatY: number | null
+  /** 悬浮球直径（逻辑像素，不含外圈倒计时环），32–120 */
+  floatBallSize: number
+  /** 自定义球图标文件名（数据目录 floatball/ 下），空串 = 默认软件图标 */
+  floatBallImage: string
   /** 启动后自动向 GitHub Releases 查一次有没有新版本 */
   updateAutoCheck: boolean
   /** 上次检查成功的时间戳（毫秒），null = 从没查过 */
@@ -69,6 +81,45 @@ export interface Settings {
   translationModelId: number | null
   /** 语境内容导入的默认目录，空串 = 「文档/赶词工导入」 */
   contextImportDir: string
+
+  /* ---- 桌面飘词（屏幕顶部横向滚动的单词） ---- */
+  wordRain: boolean
+  wordRainSource: WordRainSource
+  /** 两次投放的最小间隔（秒） */
+  wordRainMinInterval: number
+  /** 两次投放的最大间隔（秒） */
+  wordRainMaxInterval: number
+  /** 每次投放几个词 */
+  wordRainPerBatch: number
+  /** 同屏最多同时存在几个词 */
+  wordRainMaxLive: number
+  /** 移动速度（逻辑像素/秒） */
+  wordRainSpeed: number
+  wordRainDirection: WordRainDirection
+  wordRainFontSize: number
+  /** 空串 = 用界面默认字体 */
+  wordRainFontFamily: string
+  wordRainColorMode: WordRainColorMode
+  /** #RRGGBB，仅 colorMode = solid 时生效 */
+  wordRainColor: string
+  /** 整体不透明度 20–100 */
+  wordRainOpacity: number
+  /** 文字描边：浅色桌面/白底文档下白字会消失 */
+  wordRainStroke: boolean
+  /** 轨道条数 1–3 */
+  wordRainLanes: number
+  /** 飘词带距屏幕顶部距离（逻辑像素） */
+  wordRainTopOffset: number
+  /** 悬停展开释义时是否附带音标 */
+  wordRainShowPhonetic: boolean
+  /** 鼠标停住多久才认定为悬停（毫秒） */
+  wordRainHoverDelay: number
+  /** 只在设置里的复习时段内飘 */
+  wordRainOnlyInWindow: boolean
+  /** 前台是全屏应用（游戏 / 全屏视频）时不飘 */
+  wordRainHideFullscreen: boolean
+  /** 飘词带放在主屏还是跟着鼠标走 */
+  wordRainDisplay: WordRainDisplay
 }
 
 /** 服务商：一个 Key 对应一家，下面挂若干模型 */
@@ -120,11 +171,34 @@ export const DEFAULT_SETTINGS: Settings = {
   floatBall: true,
   floatX: null,
   floatY: null,
+  floatBallSize: 46,
+  floatBallImage: '',
   updateAutoCheck: true,
   updateCheckedAt: null,
   contextTranslateEnabled: false,
   translationModelId: null,
   contextImportDir: '',
+  wordRain: false,
+  wordRainSource: 'mix',
+  wordRainMinInterval: 25,
+  wordRainMaxInterval: 75,
+  wordRainPerBatch: 2,
+  wordRainMaxLive: 5,
+  wordRainSpeed: 70,
+  wordRainDirection: 'rtl',
+  wordRainFontSize: 18,
+  wordRainFontFamily: '',
+  wordRainColorMode: 'accent',
+  wordRainColor: '#3B82F6',
+  wordRainOpacity: 85,
+  wordRainStroke: true,
+  wordRainLanes: 2,
+  wordRainTopOffset: 24,
+  wordRainShowPhonetic: false,
+  wordRainHoverDelay: 150,
+  wordRainOnlyInWindow: false,
+  wordRainHideFullscreen: true,
+  wordRainDisplay: 'primary',
 }
 
 /** 一次更新检查的结果，对应 Rust 的 UpdateInfo */
@@ -149,6 +223,12 @@ export interface ThemeState {
   /** 背景图 data URL，没有自定义背景时为 null */
   backgroundUrl: string | null
   scrim: number
+}
+
+/** 悬浮球当下的外观：直径 + 自定义图标（没有自定义图时 imageUrl 为 null） */
+export interface FloatBallAppearance {
+  size: number
+  imageUrl: string | null
 }
 
 /** 内置词书扩展详情；各字段是 JSON 字符串，按需 JSON.parse */
@@ -390,6 +470,35 @@ export interface SettingsBundle {
   settings: Settings
   dictionary: DictionaryStatus
   dataDir: string
+}
+
+/** 桌面飘词一次投放的词：只带渲染要用的最小集合 */
+export interface WordRainWord {
+  id: number
+  term: string
+  phonetic: string
+  meaning: string
+}
+
+/** 飘词带的几何参数由后端统一给，前端别按自己的公式算，否则轨道会错位 */
+export interface WordRainLayout {
+  laneHeight: number
+  bubbleHeight: number
+}
+
+/** 当前词表各来源可飘的词数，用来解释「为什么现在什么都不飘」 */
+export interface WordRainStats {
+  total: number
+  wrong: number
+  due: number
+  today: number
+}
+
+/** 飘词窗口的运行态：静默到什么时候、前台是不是全屏应用 */
+export interface WordRainState {
+  /** 毫秒时间戳，0 = 没在静默 */
+  snoozeUntil: number
+  fullscreen: boolean
 }
 
 export interface StatsOverview {
@@ -712,8 +821,37 @@ export interface GanciApi {
   /** 悬浮球：打开/收起快捷菜单（菜单是独立置顶窗口） */
   floatMenuToggle(): Promise<void>
   floatMenuClose(): Promise<void>
+  /** 悬浮球窗口启动时取一次外观（直径 + 自定义图标 data URL） */
+  floatBallState(): Promise<FloatBallAppearance>
+  /** 挑一张本地图片，返回 data URL 供前端圆形裁剪；取消返回 null */
+  floatBallImagePick(): Promise<string | null>
+  /** 保存裁剪好的圆形 PNG（data URL），返回可直接放进 img src 的地址 */
+  floatBallImageSave(data: string): Promise<string>
+  /** 恢复默认软件图标 */
+  floatBallImageClear(): Promise<boolean>
+  /** 悬浮球尺寸 / 图标变化时刷新自身 */
+  onFloatBallAppearance(cb: (p: FloatBallAppearance) => void): () => void
   /** 显示主窗口并跳到指定路由（以 / 开头） */
   openMain(path?: string): Promise<void>
+
+  /** 桌面飘词：取一批可以飘的词，exclude 为近期已飘过的 id（冷却用） */
+  wordrainPick(count: number, exclude: number[]): Promise<WordRainWord[]>
+  /** 桌面飘词：取飘词带的轨道高度等几何参数 */
+  wordrainLayout(): Promise<WordRainLayout>
+  /** 桌面飘词：当前词表各来源的可飘词数 */
+  wordrainStats(): Promise<WordRainStats>
+  /** 桌面飘词：静默状态与全屏状态 */
+  wordrainState(): Promise<WordRainState>
+  /** 桌面飘词：静默 N 分钟（0 = 立即解除） */
+  wordrainSnooze(minutes: number): Promise<void>
+  /** 桌面飘词：悬停命中时临时解除穿透，让词条能接住点击 */
+  wordrainClickable(on: boolean): Promise<void>
+  /** 前台进入/退出全屏应用 */
+  onWordRainFullscreen(cb: (p: { fullscreen: boolean }) => void): () => void
+  /** 静默状态变化 */
+  onWordRainSnooze(cb: (p: { until: number }) => void): () => void
+  /** 全局光标绝对坐标（物理像素）。窗口鼠标穿透，收不到 DOM 事件，悬停只能靠它 */
+  onWordRainCursor(cb: (pos: { x: number; y: number }) => void): () => void
 
   /* ---- 模型配置 ---- */
   aiProvidersList(): Promise<AiProvider[]>

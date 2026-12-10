@@ -24,6 +24,7 @@ mod tts_drm;
 mod updater;
 mod util;
 mod wordbooks;
+mod wordrain;
 mod words;
 
 use crate::dictionary::Dictionary;
@@ -274,6 +275,9 @@ pub fn run() {
             if app.state::<AppState>().settings().float_ball {
                 floatball::spawn(&handle);
             }
+            if app.state::<AppState>().settings().word_rain {
+                wordrain::spawn(&handle);
+            }
             Ok(())
         })
         // 语境学习的取流代理：m3u8 与本地视频都从 gancimedia:// 走，
@@ -339,6 +343,16 @@ pub fn run() {
             floatball::float_menu_toggle,
             floatball::float_menu_close,
             floatball::open_main,
+            floatball::float_ball_state,
+            floatball::float_ball_image_pick,
+            floatball::float_ball_image_save,
+            floatball::float_ball_image_clear,
+            wordrain::wordrain_pick,
+            wordrain::wordrain_layout,
+            wordrain::wordrain_stats,
+            wordrain::wordrain_state,
+            wordrain::wordrain_snooze,
+            wordrain::wordrain_clickable,
             context::context_materials_list,
             context::context_pick_subtitle,
             context::context_pick_video,

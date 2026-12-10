@@ -10,9 +10,10 @@ fn load_icon(app: &AppHandle) -> Option<tauri::image::Image<'_>> {
 pub fn init(app: &AppHandle) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "打开赶词工", true, None::<&str>)?;
     let review = MenuItem::with_id(app, "review", "立即复习一轮", true, None::<&str>)?;
+    let quiet = MenuItem::with_id(app, "quiet", "静默飘词 1 小时", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &review, &separator, &quit])?;
+    let menu = Menu::with_items(app, &[&show, &review, &quiet, &separator, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id("ganci")
         .tooltip("赶词工")
@@ -23,6 +24,7 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
             "review" => {
                 let _ = crate::flow::start_round(app, true, crate::rounds::PickScope::Mixed);
             }
+            "quiet" => crate::wordrain::wordrain_snooze(app.clone(), 60),
             "quit" => app.exit(0),
             _ => {}
         })

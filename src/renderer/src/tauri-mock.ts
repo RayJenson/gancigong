@@ -67,6 +67,33 @@ const words: WordRow[] = [
   { id: 5, listId: 2, unitId: null, unitName: '', term: 'scrutiny', phonetic: '/ˈskruːtəni/', meaning: 'n. 仔细审查', example: 'The policy came under public scrutiny.', tags: 'kaoyan', needMeaning: 0, createdAt: now - day * 12, intervalDays: 4, dueAt: now + 3_600_000, reps: 3, lapses: 1, lastRating: 1 },
 ]
 
+/** 浏览器预览里的「自定义悬浮球图标」：内存态，刷新页面就回默认 */
+let mockBallImage: string | null = null
+
+/** 现画一张带渐变的图，代替原生选图对话框，好验证圆形裁剪的交互 */
+function mockBallSample(): string {
+  const canvas = document.createElement('canvas')
+  canvas.width = 640
+  canvas.height = 420
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return ''
+  const grad = ctx.createLinearGradient(0, 0, 640, 420)
+  grad.addColorStop(0, '#4D70F5')
+  grad.addColorStop(1, '#44B9A6')
+  ctx.fillStyle = grad
+  ctx.fillRect(0, 0, 640, 420)
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'
+  ctx.beginPath()
+  ctx.arc(320, 210, 110, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#202B59'
+  ctx.font = 'bold 104px sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText('A', 320, 214)
+  return canvas.toDataURL('image/png')
+}
+
 let settings: Settings = {
   ...DEFAULT_SETTINGS,
   activeListId: 1,
@@ -799,9 +826,42 @@ const api: GanciApi = {
 
   floatMenuToggle: async () => {},
   floatMenuClose: async () => {},
+  // 浏览器里没有原生选图对话框，临时画一张图把「选图 → 圆形裁剪 → 应用」整条路走通
+  floatBallState: async () => ({ size: settings.floatBallSize, imageUrl: mockBallImage }),
+  floatBallImagePick: async () => mockBallSample(),
+  floatBallImageSave: async (data: string) => {
+    mockBallImage = data
+    return data
+  },
+  floatBallImageClear: async () => {
+    mockBallImage = null
+    return true
+  },
+  onFloatBallAppearance: () => () => {},
   openMain: async (path?: string) => {
     if (path && path.startsWith('/')) location.hash = `#${path}`
   },
+
+  wordrainPick: async (count: number) =>
+    words.slice(0, Math.max(1, count)).map((w) => ({
+      id: w.id,
+      term: w.term,
+      phonetic: w.phonetic ?? '',
+      meaning: w.meaning,
+    })),
+  wordrainLayout: async () => ({ laneHeight: 40, bubbleHeight: 64 }),
+  wordrainStats: async () => ({
+    total: words.length,
+    wrong: words.filter((w) => (w.lapses ?? 0) > 0).length,
+    due: 0,
+    today: 0,
+  }),
+  wordrainState: async () => ({ snoozeUntil: 0, fullscreen: false }),
+  wordrainSnooze: async () => {},
+  wordrainClickable: async () => {},
+  onWordRainFullscreen: () => () => {},
+  onWordRainSnooze: () => () => {},
+  onWordRainCursor: () => () => {},
 
   aiProvidersList: async () => demoProviders,
   aiProviderSave: async (provider: AiProvider) => {

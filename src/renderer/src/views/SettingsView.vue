@@ -52,8 +52,10 @@ import {
 import { ACCENTS } from '@renderer/lib/accents'
 import { resetTtsFallbackNotice, speakWord } from '@renderer/lib/tts'
 import ModelSettingsPanel from '@renderer/components/ModelSettingsPanel.vue'
+import BallImageCropDialog from '@renderer/components/BallImageCropDialog.vue'
+import appIcon from '@renderer/assets/app-icon.png'
 import { useAppStore } from '@renderer/stores/app'
-import { parseHHMM } from '@shared/time'
+import { inAnyWindow, parseHHMM } from '@shared/time'
 import type {
   AiModel,
   LearnOrder,
@@ -66,6 +68,7 @@ import type {
   TtsEngine,
   TtsVoice,
   UpdateInfo,
+  WordRainStats,
 } from '@shared/types'
 
 const store = useAppStore()
@@ -143,6 +146,205 @@ watch(active, (tab) => {
   if (tab === 'general') void loadModels()
 })
 const navRef = ref<HTMLElement | null>(null)
+
+/* ── 桌面飘词 ───────────────────────────────────────────── */
+
+const SPEED_OPTIONS = [
+  { value: 40, label: '慢' },
+  { value: 70, label: '中' },
+  { value: 110, label: '快' },
+]
+
+const LANE_OPTIONS = [
+  { value: 1, label: '1 条' },
+  { value: 2, label: '2 条' },
+  { value: 3, label: '3 条' },
+]
+
+const DIRECTION_OPTIONS = [
+  { value: 'rtl' as const, label: '右 → 左' },
+  { value: 'ltr' as const, label: '左 → 右' },
+]
+
+const DISPLAY_OPTIONS = [
+  { value: 'primary' as const, label: '主屏' },
+  { value: 'cursor' as const, label: '跟随鼠标' },
+]
+
+const COLOR_MODE_OPTIONS = [
+  { value: 'accent' as const, label: '跟随主题色' },
+  { value: 'solid' as const, label: '固定颜色' },
+  { value: 'random' as const, label: '每词随机' },
+]
+
+const SOURCE_OPTIONS: SelectOption[] = [
+  { label: '混合（错词 + 待复习 + 今日新学）', value: 'mix' },
+  { label: '只飘错词', value: 'wrong' },
+  { label: '只飘待复习', value: 'due' },
+  { label: '只飘今日新学', value: 'today' },
+]
+
+const FONT_OPTIONS: SelectOption[] = [
+  { label: '跟随界面默认', value: '' },
+  { label: '微软雅黑', value: 'Microsoft YaHei' },
+  { label: 'MiSans / 思源黑体', value: 'MiSans' },
+  { label: '宋体', value: 'SimSun' },
+  { label: '等宽（Consolas）', value: 'Consolas' },
+]
+
+const speedLabel = computed(
+  () => SPEED_OPTIONS.find((o) => o.value === settings.value.wordRainSpeed)?.label ?? '中'
+)
+
+const rainStats = ref<WordRainStats | null>(null)
+
+async function loadRainStats(): Promise<void> {
+  try {
+    rainStats.value = await window.ganci.wordrainStats()
+  } catch {
+    rainStats.value = null
+  }
+}
+
+/** 当前所选来源还剩多少词；来源为空时取词会自动降级，得让用户知道 */
+const rainSourceCount = computed<number | null>(() => {
+  const s = rainStats.value
+  if (!s) return null
+  switch (settings.value.wordRainSource) {
+    case 'wrong':
+      return s.wrong
+    case 'due':
+      return s.due
+    case 'today':
+      return s.today
+    default:
+      return s.wrong + s.due + s.today
+  }
+})
+
+/** 开了「仅时段」却不在时段里，得说清楚，否则又是"怎么不飘了" */
+const rainWindowNote = computed(() => {
+  if (!settings.value.wordRainOnlyInWindow) return ''
+  return inAnyWindow(Date.now(), settings.value.windows)
+    ? '当前在复习时段内。'
+    : '当前不在复习时段内，暂时不会飘词。'
+})
+
+watch(active, (tab) => {
+  if (tab === 'appearance') void loadRainStats()
+})
+
+watch(
+  () => settings.value.activeListId,
+  () => {
+    if (active.value === 'appearance') void loadRainStats()
+  }
+)
+
+onMounted(() => {
+  void loadRainStats()
+})
+
+const sourceLabel = computed(
+  () => SOURCE_OPTIONS.find((o) => o.value === settings.value.wordRainSource)?.label ?? '混合'
+)
+
+/** 滑杆类设置：本地先改让界面立刻跟手，停手 300ms 再落库，避免每拖一格都写一次磁盘 */
+let rainSaveTimer: ReturnType<typeof setTimeout> | null = null
+
+function saveRainSoon(patch: Partial<Settings>): void {
+  store.settings = { ...store.settings, ...patch }
+  if (rainSaveTimer) clearTimeout(rainSaveTimer)
+  rainSaveTimer = setTimeout(() => {
+    rainSaveTimer = null
+    void store.save(patch)
+  }, 300)
+}
+
+function setColorMode(mode: Settings['wordRainColorMode']): void {
+  void store.save({ wordRainColorMode: mode })
+}
+
+/* ── 悬浮球外观：大小 + 自定义图标 ─────────────────────────── */
+
+/** 当前自定义图标的 data URL；null = 用软件默认图标 */
+const ballImageUrl = ref<string | null>(null)
+/** 裁剪对话框里待裁剪的原图 */
+const ballCropSrc = ref<string | null>(null)
+const ballCropOpen = ref(false)
+const ballBusy = ref(false)
+
+/** 预览直接按设置的直径画，改滑杆就是所见即所得 */
+const ballPreviewSize = computed(() => Math.min(Math.max(settings.value.floatBallSize, 24), 96) + 'px')
+
+onMounted(async () => {
+  try {
+    ballImageUrl.value = (await window.ganci.floatBallState()).imageUrl
+  } catch {
+    /* 读不到就按默认图标显示，不打扰用户 */
+  }
+})
+
+/** 和文件里其它滑杆一致：先动界面，停手再落库（后端着色器一改就重排窗口） */
+let ballSaveTimer: ReturnType<typeof setTimeout> | null = null
+
+function setBallSize(size: number): void {
+  store.settings = { ...store.settings, floatBallSize: size }
+  if (ballSaveTimer) clearTimeout(ballSaveTimer)
+  ballSaveTimer = setTimeout(() => {
+    ballSaveTimer = null
+    void store.save({ floatBallSize: size })
+  }, 200)
+}
+
+async function pickBallImage(): Promise<void> {
+  if (ballBusy.value) return
+  ballBusy.value = true
+  try {
+    const url = await window.ganci.floatBallImagePick()
+    if (!url) return
+    ballCropSrc.value = url
+    ballCropOpen.value = true
+  } catch (err) {
+    message.error(err instanceof Error ? err.message : '选择图片失败')
+  } finally {
+    ballBusy.value = false
+  }
+}
+
+async function saveBallImage(dataUrl: string): Promise<void> {
+  try {
+    ballImageUrl.value = await window.ganci.floatBallImageSave(dataUrl)
+    message.success('悬浮球图标已更新')
+  } catch (err) {
+    message.error(err instanceof Error ? err.message : '保存图标失败')
+  }
+}
+
+async function clearBallImage(): Promise<void> {
+  try {
+    await window.ganci.floatBallImageClear()
+    ballImageUrl.value = null
+  } catch {
+    message.error('恢复默认图标失败')
+  }
+}
+
+function onNativeColor(e: Event): void {
+  const input = e.target as HTMLInputElement
+  if (input?.value) void store.save({ wordRainColor: input.value.toUpperCase() })
+}
+
+/** 间隔两个框谁改了都要保证 min ≤ max，否则生成器会算出负数延时 */
+function onIntervalChange(value: number | null, isMin: boolean): void {
+  if (value == null) return
+  const min = isMin ? value : settings.value.wordRainMinInterval
+  const max = isMin ? settings.value.wordRainMaxInterval : value
+  saveRainSoon({
+    wordRainMinInterval: min,
+    wordRainMaxInterval: Math.max(min, max),
+  })
+}
 
 /** 方向键在选项卡之间挪，别逼用户去点鼠标 */
 function onTabKeydown(event: KeyboardEvent): void {
@@ -681,6 +883,50 @@ async function openReleasePage(url?: string | null): Promise<void> {
               @update:value="(v: boolean) => store.save({ floatBall: v })"
             />
           </div>
+          <div class="switch-row">
+            <div class="switch-text">
+              <div class="switch-title">桌面飘词</div>
+              <div class="switch-desc">屏幕顶部不定时飘过正在学的单词，鼠标停上去看释义，不挡点击</div>
+            </div>
+            <n-switch
+              :value="settings.wordRain"
+              size="small"
+              @update:value="(v: boolean) => store.save({ wordRain: v })"
+            />
+          </div>
+
+          <div class="sub-block">
+            <div class="sub-title">悬浮球外观</div>
+            <div class="ball-row">
+              <div class="ball-preview" :style="{ width: ballPreviewSize, height: ballPreviewSize }">
+                <img :src="ballImageUrl || appIcon" alt="悬浮球预览" draggable="false" />
+              </div>
+              <div class="ball-controls">
+                <div class="wr-row">
+                  <span class="wr-label">大小</span>
+                  <div class="wr-ctl ball-ctl">
+                    <n-slider
+                      class="ball-slider"
+                      :value="settings.floatBallSize"
+                      :min="32"
+                      :max="96"
+                      :step="2"
+                      :tooltip="false"
+                      @update:value="setBallSize"
+                    />
+                    <span class="wr-val">{{ settings.floatBallSize }} px</span>
+                  </div>
+                </div>
+                <div class="ball-actions">
+                  <n-button size="tiny" :loading="ballBusy" @click="pickBallImage">选择图片</n-button>
+                  <n-button v-if="ballImageUrl" size="tiny" quaternary type="error" @click="clearBallImage">
+                    恢复默认图标
+                  </n-button>
+                </div>
+                <div class="ball-hint">选图后会弹出圆形裁剪框，方图裁出来最清楚</div>
+              </div>
+            </div>
+          </div>
         </section>
 
         <section
@@ -1114,6 +1360,359 @@ async function openReleasePage(url?: string | null): Promise<void> {
             </div>
           </div>
           <p class="panel-foot">强度越高壁纸越清楚，卡片同时更透；文字吃力就往左收一点。</p>
+        </section>
+
+        <section
+          v-show="active === 'appearance'"
+          id="panel-wordrain"
+          class="panel"
+          role="tabpanel"
+          aria-labelledby="tab-appearance"
+          aria-label="桌面飘词"
+          tabindex="0"
+        >
+          <header class="panel-head">
+            <span class="panel-ico"><n-icon :component="SparklesOutline" :size="16" /></span>
+            <div>
+              <h2 class="panel-title">桌面飘词</h2>
+              <p class="panel-desc">
+                屏幕顶部不定时飘过正在学的词，鼠标停上去看释义，不抢焦点也不挡点击。
+              </p>
+            </div>
+            <span class="panel-chip">
+              {{ settings.wordRain ? `${settings.wordRainLanes} 轨 · ${speedLabel}` : '已关闭' }}
+            </span>
+          </header>
+
+          <div v-if="!settings.wordRain" class="hint">
+            <n-icon :component="InformationCircleOutline" :size="14" class="hint-ico" />
+            <span>还没开启。打开「常规设置 → 启动与常驻」里的「桌面飘词」开关就会开始飘。</span>
+          </div>
+
+          <div
+            v-if="rainStats"
+            class="wr-stat"
+            :class="{ 'is-empty': rainStats.total === 0 }"
+          >
+            <span class="wr-stat-main">
+              当前词表可飘 <strong>{{ rainStats.total }}</strong> 个词
+            </span>
+            <span class="wr-stat-sub">
+              错词 {{ rainStats.wrong }} · 待复习 {{ rainStats.due }} · 今日新学 {{ rainStats.today }}
+            </span>
+          </div>
+
+          <div v-if="rainStats && rainStats.total === 0" class="hint">
+            <n-icon :component="WarningOutline" :size="14" class="hint-ico" />
+            <span>
+              这个词表里还没有任何可飘的词（错词、待复习、今日新学都是 0），所以屏幕上不会出现单词。
+              先去背几个词，或换一本词书。
+            </span>
+          </div>
+          <div
+            v-else-if="rainStats && rainSourceCount === 0"
+            class="hint"
+          >
+            <n-icon :component="InformationCircleOutline" :size="14" class="hint-ico" />
+            <span>
+              所选来源现在 0 个词。为了不让你对着空气等，取词会自动降级到该词表里的其他词。
+            </span>
+          </div>
+
+          <div class="wr-group">
+            <div class="sub-block">
+              <div class="sub-title">节奏</div>
+              <div class="wr-row">
+                <span class="wr-label">出现间隔</span>
+                <div class="wr-ctl">
+                  <n-input-number
+                    size="small"
+                    class="wr-num"
+                    :value="settings.wordRainMinInterval"
+                    :min="5"
+                    :max="300"
+                    :step="5"
+                    @update:value="(v: number | null) => onIntervalChange(v, true)"
+                  />
+                  <span class="wr-sep">–</span>
+                  <n-input-number
+                    size="small"
+                    class="wr-num"
+                    :value="settings.wordRainMaxInterval"
+                    :min="5"
+                    :max="300"
+                    :step="5"
+                    @update:value="(v: number | null) => onIntervalChange(v, false)"
+                  />
+                  <span class="wr-unit">秒</span>
+                </div>
+              </div>
+              <div class="wr-row">
+                <span class="wr-label">每次飘几个</span>
+                <div class="wr-ctl">
+                  <n-input-number
+                    size="small"
+                    class="wr-num"
+                    :value="settings.wordRainPerBatch"
+                    :min="1"
+                    :max="5"
+                    @update:value="(v: number | null) => v && store.save({ wordRainPerBatch: v })"
+                  />
+                  <span class="wr-unit">个</span>
+                </div>
+              </div>
+              <div class="wr-row">
+                <span class="wr-label">同屏上限</span>
+                <div class="wr-ctl">
+                  <n-slider
+                    class="wr-slider"
+                    :value="settings.wordRainMaxLive"
+                    :min="1"
+                    :max="8"
+                    :step="1"
+                    :tooltip="false"
+                    @update:value="(v: number) => saveRainSoon({ wordRainMaxLive: v })"
+                  />
+                  <span class="wr-val">{{ settings.wordRainMaxLive }} 个</span>
+                </div>
+              </div>
+              <div class="wr-row">
+                <span class="wr-label">移动速度</span>
+                <div class="wr-ctl">
+                  <button
+                    v-for="opt in SPEED_OPTIONS"
+                    :key="opt.value"
+                    type="button"
+                    class="wr-chip"
+                    :class="{ 'is-active': settings.wordRainSpeed === opt.value }"
+                    :aria-pressed="settings.wordRainSpeed === opt.value"
+                    @click="store.save({ wordRainSpeed: opt.value })"
+                  >
+                    {{ opt.label }}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="sub-block">
+              <div class="sub-title">文字</div>
+              <div class="wr-row">
+                <span class="wr-label">字号</span>
+                <div class="wr-ctl">
+                  <n-slider
+                    class="wr-slider"
+                    :value="settings.wordRainFontSize"
+                    :min="12"
+                    :max="40"
+                    :step="2"
+                    :tooltip="false"
+                    @update:value="(v: number) => saveRainSoon({ wordRainFontSize: v })"
+                  />
+                  <span class="wr-val">{{ settings.wordRainFontSize }}px</span>
+                </div>
+              </div>
+              <div class="wr-row">
+                <span class="wr-label">字体</span>
+                <div class="wr-ctl">
+                  <n-select
+                    class="wr-select"
+                    size="small"
+                    :value="settings.wordRainFontFamily"
+                    :options="FONT_OPTIONS"
+                    @update:value="(v: string) => store.save({ wordRainFontFamily: v })"
+                  />
+                </div>
+              </div>
+              <div class="wr-row">
+                <span class="wr-label">颜色</span>
+                <div class="wr-ctl">
+                  <button
+                    v-for="opt in COLOR_MODE_OPTIONS"
+                    :key="opt.value"
+                    type="button"
+                    class="wr-chip"
+                    :class="{ 'is-active': settings.wordRainColorMode === opt.value }"
+                    :aria-pressed="settings.wordRainColorMode === opt.value"
+                    @click="setColorMode(opt.value)"
+                  >
+                    {{ opt.label }}
+                  </button>
+                  <label
+                    v-if="settings.wordRainColorMode === 'solid'"
+                    class="wr-color"
+                    :style="{ background: settings.wordRainColor }"
+                    :title="settings.wordRainColor"
+                  >
+                    <input type="color" :value="settings.wordRainColor" @input="onNativeColor" />
+                  </label>
+                </div>
+              </div>
+              <div class="wr-row">
+                <span class="wr-label">不透明度</span>
+                <div class="wr-ctl">
+                  <n-slider
+                    class="wr-slider"
+                    :value="settings.wordRainOpacity"
+                    :min="20"
+                    :max="100"
+                    :step="5"
+                    :tooltip="false"
+                    @update:value="(v: number) => saveRainSoon({ wordRainOpacity: v })"
+                  />
+                  <span class="wr-val">{{ settings.wordRainOpacity }}%</span>
+                </div>
+              </div>
+              <div class="wr-row">
+                <span class="wr-label">文字描边</span>
+                <div class="wr-ctl">
+                  <n-switch
+                    :value="settings.wordRainStroke"
+                    size="small"
+                    @update:value="(v: boolean) => store.save({ wordRainStroke: v })"
+                  />
+                </div>
+              </div>
+              <div class="wr-row">
+                <span class="wr-label">悬停时显示音标</span>
+                <div class="wr-ctl">
+                  <n-switch
+                    :value="settings.wordRainShowPhonetic"
+                    size="small"
+                    @update:value="(v: boolean) => store.save({ wordRainShowPhonetic: v })"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div class="sub-block">
+              <div class="sub-title">布局</div>
+              <div class="wr-row">
+                <span class="wr-label">轨道数</span>
+                <div class="wr-ctl">
+                  <button
+                    v-for="opt in LANE_OPTIONS"
+                    :key="opt.value"
+                    type="button"
+                    class="wr-chip"
+                    :class="{ 'is-active': settings.wordRainLanes === opt.value }"
+                    :aria-pressed="settings.wordRainLanes === opt.value"
+                    @click="store.save({ wordRainLanes: opt.value })"
+                  >
+                    {{ opt.label }}
+                  </button>
+                </div>
+              </div>
+              <div class="wr-row">
+                <span class="wr-label">距屏幕顶部</span>
+                <div class="wr-ctl">
+                  <n-slider
+                    class="wr-slider"
+                    :value="settings.wordRainTopOffset"
+                    :min="0"
+                    :max="200"
+                    :step="4"
+                    :tooltip="false"
+                    @update:value="(v: number) => saveRainSoon({ wordRainTopOffset: v })"
+                  />
+                  <span class="wr-val">{{ settings.wordRainTopOffset }}px</span>
+                </div>
+              </div>
+              <div class="wr-row">
+                <span class="wr-label">滚动方向</span>
+                <div class="wr-ctl">
+                  <button
+                    v-for="opt in DIRECTION_OPTIONS"
+                    :key="opt.value"
+                    type="button"
+                    class="wr-chip"
+                    :class="{ 'is-active': settings.wordRainDirection === opt.value }"
+                    :aria-pressed="settings.wordRainDirection === opt.value"
+                    @click="store.save({ wordRainDirection: opt.value })"
+                  >
+                    {{ opt.label }}
+                  </button>
+                </div>
+              </div>
+              <div class="wr-row">
+                <span class="wr-label">显示在哪块屏幕</span>
+                <div class="wr-ctl">
+                  <button
+                    v-for="opt in DISPLAY_OPTIONS"
+                    :key="opt.value"
+                    type="button"
+                    class="wr-chip"
+                    :class="{ 'is-active': settings.wordRainDisplay === opt.value }"
+                    :aria-pressed="settings.wordRainDisplay === opt.value"
+                    @click="store.save({ wordRainDisplay: opt.value })"
+                  >
+                    {{ opt.label }}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="sub-block">
+              <div class="sub-title">内容</div>
+              <div class="wr-row">
+                <span class="wr-label">取词来源</span>
+                <div class="wr-ctl">
+                  <n-select
+                    class="wr-select-wide"
+                    size="small"
+                    :value="settings.wordRainSource"
+                    :options="SOURCE_OPTIONS"
+                    @update:value="(v: Settings['wordRainSource']) => store.save({ wordRainSource: v })"
+                  />
+                </div>
+              </div>
+              <div class="wr-row">
+                <span class="wr-label">只在复习时段内显示</span>
+                <div class="wr-ctl">
+                  <n-switch
+                    :value="settings.wordRainOnlyInWindow"
+                    size="small"
+                    @update:value="(v: boolean) => store.save({ wordRainOnlyInWindow: v })"
+                  />
+                </div>
+              </div>
+              <div class="wr-row">
+                <span class="wr-label">全屏应用时隐藏</span>
+                <div class="wr-ctl">
+                  <n-switch
+                    :value="settings.wordRainHideFullscreen"
+                    size="small"
+                    @update:value="(v: boolean) => store.save({ wordRainHideFullscreen: v })"
+                  />
+                </div>
+              </div>
+              <div class="wr-row">
+                <span class="wr-label">鼠标停留多久算悬停</span>
+                <div class="wr-ctl">
+                  <n-input-number
+                    size="small"
+                    class="wr-num"
+                    :value="settings.wordRainHoverDelay"
+                    :min="0"
+                    :max="1000"
+                    :step="50"
+                    @update:value="(v: number | null) => v !== null && saveRainSoon({ wordRainHoverDelay: v })"
+                  />
+                  <span class="wr-unit">毫秒</span>
+                </div>
+              </div>
+              <div class="hint">
+                <n-icon :component="InformationCircleOutline" :size="14" class="hint-ico" />
+                <span>
+                  {{ sourceLabel }}；飘词只读词库，不改到期时间、不计入复习统计。复习弹窗出现时会自动让位。
+                  {{ rainWindowNote }}
+                </span>
+              </div>
+            </div>
+          </div>
+          <p class="panel-foot">
+            平时窗口完全鼠标穿透，只有鼠标停在某个词上时才临时解除——所以词能停住看释义、点一下跳词详情，
+            其余时候不会挡住你任何点击。需要安静一会儿就右键托盘图标选「静默飘词 1 小时」。
+          </p>
         </section>
 
         <section
@@ -1577,6 +2176,8 @@ async function openReleasePage(url?: string | null): Promise<void> {
         </div>
       </div>
     </n-modal>
+
+    <BallImageCropDialog v-model:show="ballCropOpen" :src="ballCropSrc" @confirm="saveBallImage" />
   </div>
 </template>
 
@@ -3460,6 +4061,217 @@ html[data-theme='dark'] .update-error {
 
   .repo-box {
     flex-wrap: wrap;
+  }
+}
+
+/* ── 桌面飘词 ───────────────────────────────────────────── */
+.wr-stat {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--color-canvas) 55%, var(--color-raised));
+  font-size: 11.5px;
+  color: var(--color-ink);
+}
+
+.wr-stat.is-empty {
+  border-color: color-mix(in srgb, var(--color-amber) 45%, var(--color-line));
+}
+
+.wr-stat-main strong {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--color-brand);
+}
+
+.wr-stat-sub {
+  color: var(--color-muted);
+}
+
+.wr-group {
+  margin-top: 4px;
+}
+
+.wr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 0;
+}
+
+.wr-label {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--color-ink);
+}
+
+.wr-ctl {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.wr-num {
+  width: 84px;
+}
+
+.wr-sep {
+  color: var(--color-muted);
+}
+
+.wr-unit {
+  font-size: 11px;
+  color: var(--color-muted);
+}
+
+.wr-val {
+  min-width: 46px;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  text-align: right;
+  color: var(--color-muted);
+}
+
+.wr-slider {
+  width: 180px;
+}
+
+.wr-select {
+  width: 170px;
+}
+
+.wr-select-wide {
+  width: 270px;
+}
+
+.wr-chip {
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  padding: 4px 11px;
+  background: transparent;
+  color: var(--color-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    color 140ms ease,
+    background-color 140ms ease;
+}
+
+.wr-chip:hover {
+  border-color: var(--color-line-strong);
+  color: var(--color-ink);
+}
+
+.wr-chip.is-active {
+  border-color: var(--color-brand);
+  background: color-mix(in srgb, var(--color-brand) 10%, transparent);
+  color: var(--color-brand);
+}
+
+.wr-color {
+  position: relative;
+  display: inline-block;
+  height: 22px;
+  width: 30px;
+  overflow: hidden;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.wr-color input {
+  position: absolute;
+  inset: -6px;
+  height: 200%;
+  width: 200%;
+  border: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* ── 悬浮球外观 ───────────────────────────────────────────── */
+
+.ball-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 4px 0 2px;
+}
+
+/* 预览按设置的直径画：滑杆一拖，这个圆就跟着变，所见即所得 */
+.ball-preview {
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--color-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--color-line-strong),
+    0 6px 16px rgb(20 27 51 / 0.12);
+  transition:
+    width 160ms ease,
+    height 160ms ease;
+}
+
+.ball-preview img {
+  display: block;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.ball-controls {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ball-ctl {
+  min-width: 0;
+  flex: 1;
+}
+
+.ball-slider {
+  min-width: 110px;
+  max-width: 240px;
+}
+
+.ball-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ball-hint {
+  font-size: 10.5px;
+  color: var(--color-muted);
+}
+
+@media (max-width: 720px) {
+  .wr-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .wr-slider {
+    width: 100%;
+    min-width: 140px;
   }
 }
 </style>

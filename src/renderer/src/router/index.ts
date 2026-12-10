@@ -24,6 +24,8 @@ const routes = [
   { path: '/cover', name: 'cover', component: () => import('@renderer/views/CoverView.vue'), meta: { bare: true } },
   { path: '/float', name: 'float', component: () => import('@renderer/views/FloatBallView.vue'), meta: { title: '悬浮球', bare: true, floatWindow: true } },
   { path: '/float-menu', name: 'float-menu', component: () => import('@renderer/views/FloatMenuView.vue'), meta: { title: '快捷菜单', bare: true, floatWindow: true } },
+  // 桌面飘词：屏幕顶部一条鼠标穿透的透明带，词从右往左飘
+  { path: '/wordrain', name: 'wordrain', component: () => import('@renderer/views/WordRainView.vue'), meta: { title: '桌面飘词', bare: true, floatWindow: true } },
   // 认不出的 hash 别停在空白页
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ]

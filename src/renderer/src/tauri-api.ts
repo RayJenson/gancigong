@@ -22,6 +22,7 @@ import type {
   DictHit,
   ExportResult,
   FlowStatus,
+  FloatBallAppearance,
   GanciApi,
   ImportResult,
   LearnEntry,
@@ -46,6 +47,10 @@ import type {
   WordDetail,
   WordInput,
   WordQuery,
+  WordRainLayout,
+  WordRainState,
+  WordRainStats,
+  WordRainWord,
   WordRow,
   WrongBookCounts,
   WrongBookEntry,
@@ -139,7 +144,27 @@ const api: GanciApi = {
 
   floatMenuToggle: () => invoke<void>('float_menu_toggle'),
   floatMenuClose: () => invoke<void>('float_menu_close'),
+  floatBallState: () => invoke<FloatBallAppearance>('float_ball_state'),
+  floatBallImagePick: () => invoke<string | null>('float_ball_image_pick'),
+  floatBallImageSave: (data: string) => invoke<string>('float_ball_image_save', { data }),
+  floatBallImageClear: () => invoke<boolean>('float_ball_image_clear'),
+  onFloatBallAppearance: (cb: (p: FloatBallAppearance) => void) =>
+    subscribe<FloatBallAppearance>('floatball:appearance', cb),
   openMain: (path?: string) => invoke<void>('open_main', { path: path ?? null }),
+
+  wordrainPick: (count: number, exclude: number[]) =>
+    invoke<WordRainWord[]>('wordrain_pick', { count, exclude }),
+  wordrainLayout: () => invoke<WordRainLayout>('wordrain_layout'),
+  wordrainStats: () => invoke<WordRainStats>('wordrain_stats'),
+  wordrainState: () => invoke<WordRainState>('wordrain_state'),
+  wordrainSnooze: (minutes: number) => invoke<void>('wordrain_snooze', { minutes }),
+  wordrainClickable: (on: boolean) => invoke<void>('wordrain_clickable', { on }),
+  onWordRainFullscreen: (cb: (p: { fullscreen: boolean }) => void) =>
+    subscribe<{ fullscreen: boolean }>('wordrain:fullscreen', cb),
+  onWordRainSnooze: (cb: (p: { until: number }) => void) =>
+    subscribe<{ until: number }>('wordrain:snooze', cb),
+  onWordRainCursor: (cb: (pos: { x: number; y: number }) => void) =>
+    subscribe<{ x: number; y: number }>('wordrain:cursor', cb),
 
   aiProvidersList: () => invoke<AiProvider[]>('ai_providers_list'),
   aiProviderSave: (provider: AiProvider) =>

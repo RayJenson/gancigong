@@ -257,7 +257,9 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0 auto 0 0;
   border-radius: inherit;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 62%, var(--accent)), var(--brand));
+  /* 别再往 --brand 里掺 --accent：那是琥珀色高亮 token，混出来就是一条土黄色的进度条。
+     要「由浅入深」就直接用主题色的透明度去过渡 */
+  background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 45%, transparent), var(--brand));
   transition: width 1s linear;
 }
 

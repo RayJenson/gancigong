@@ -57,6 +57,57 @@ pub enum ThemeAccent {
     Slate,
 }
 
+/// 桌面飘词的移动方向
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum WordRainDirection {
+    /// 右往左（默认，像字幕）
+    #[default]
+    Rtl,
+    /// 左往右
+    Ltr,
+}
+
+/// 桌面飘词的颜色取法
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum WordRainColorMode {
+    /// 跟随主题色
+    #[default]
+    Accent,
+    /// 固定颜色（word_rain_color）
+    Solid,
+    /// 每个词从主题调色板里随机取一个
+    Random,
+}
+
+/// 桌面飘词优先飘哪一类词
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum WordRainSource {
+    /// 错词 + 待复习 + 今日新学 混合
+    #[default]
+    Mix,
+    /// 错词本 / 高遗忘词
+    Wrong,
+    /// 已到期待复习
+    Due,
+    /// 今日新学
+    Today,
+}
+
+/// 飘词带放在哪块屏幕上
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum WordRainDisplay {
+    /// 固定在主屏
+    #[default]
+    Primary,
+    /// 跟着鼠标走
+    Cursor,
+}
+
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct TimeWindow {
@@ -100,6 +151,10 @@ pub struct Settings {
     /// 悬浮球上次的位置（逻辑像素），None = 使用默认位置
     pub float_x: Option<i64>,
     pub float_y: Option<i64>,
+    /// 悬浮球直径（逻辑像素，不含外圈倒计时环）
+    pub float_ball_size: i64,
+    /// 悬浮球自定义图标文件名（数据目录 floatball/ 下），空串 = 用默认软件图标
+    pub float_ball_image: String,
     /// 启动时自动向 GitHub Releases 查一次有没有新版本
     pub update_auto_check: bool,
     /// 上次成功检查更新的时间（毫秒时间戳），None = 从没查过
@@ -110,6 +165,47 @@ pub struct Settings {
     pub translation_model_id: Option<i64>,
     /// 语境内容导入的默认目录，空串 = 「文档/赶词工导入」
     pub context_import_dir: String,
+
+    /* ---- 桌面飘词（屏幕顶部横向滚动的单词） ---- */
+    /// 总开关
+    pub word_rain: bool,
+    /// 优先飘哪一类词
+    pub word_rain_source: WordRainSource,
+    /// 两次投放的最小间隔（秒）
+    pub word_rain_min_interval: i64,
+    /// 两次投放的最大间隔（秒）
+    pub word_rain_max_interval: i64,
+    /// 每次投放几个词
+    pub word_rain_per_batch: i64,
+    /// 同屏最多同时存在几个词
+    pub word_rain_max_live: i64,
+    /// 移动速度（逻辑像素/秒）
+    pub word_rain_speed: i64,
+    pub word_rain_direction: WordRainDirection,
+    pub word_rain_font_size: i64,
+    /// 空串 = 用界面默认字体
+    pub word_rain_font_family: String,
+    pub word_rain_color_mode: WordRainColorMode,
+    /// #RRGGBB，仅 color_mode = solid 时生效
+    pub word_rain_color: String,
+    /// 整体不透明度 0–100
+    pub word_rain_opacity: i64,
+    /// 文字描边：浅色桌面/白底文档下白字会消失，默认开
+    pub word_rain_stroke: bool,
+    /// 轨道条数 1–3
+    pub word_rain_lanes: i64,
+    /// 飘词带距屏幕顶部的距离（逻辑像素）
+    pub word_rain_top_offset: i64,
+    /// 悬停展开释义时是否附带音标
+    pub word_rain_show_phonetic: bool,
+    /// 鼠标停住多久才认定为悬停（毫秒），防止扫过时一串词乱停
+    pub word_rain_hover_delay: i64,
+    /// 只在设置里的复习时段内飘
+    pub word_rain_only_in_window: bool,
+    /// 前台是全屏应用（游戏 / 全屏视频）时不飘
+    pub word_rain_hide_fullscreen: bool,
+    /// 飘词带放在主屏还是跟着鼠标走
+    pub word_rain_display: WordRainDisplay,
 }
 
 impl Default for Settings {
@@ -143,11 +239,34 @@ impl Default for Settings {
             float_ball: true,
             float_x: None,
             float_y: None,
+            float_ball_size: 46,
+            float_ball_image: String::new(),
             update_auto_check: true,
             update_checked_at: None,
             context_translate_enabled: false,
             translation_model_id: None,
             context_import_dir: String::new(),
+            word_rain: false,
+            word_rain_source: WordRainSource::Mix,
+            word_rain_min_interval: 25,
+            word_rain_max_interval: 75,
+            word_rain_per_batch: 2,
+            word_rain_max_live: 5,
+            word_rain_speed: 70,
+            word_rain_direction: WordRainDirection::Rtl,
+            word_rain_font_size: 18,
+            word_rain_font_family: String::new(),
+            word_rain_color_mode: WordRainColorMode::Accent,
+            word_rain_color: "#3B82F6".into(),
+            word_rain_opacity: 85,
+            word_rain_stroke: true,
+            word_rain_lanes: 2,
+            word_rain_top_offset: 24,
+            word_rain_show_phonetic: false,
+            word_rain_hover_delay: 150,
+            word_rain_only_in_window: false,
+            word_rain_hide_fullscreen: true,
+            word_rain_display: WordRainDisplay::Primary,
         }
     }
 }
@@ -204,7 +323,7 @@ impl Settings {
             .and_then(|x| x.as_f64())
             .filter(|f| f.is_finite() && f.fract() == 0.0)
             .map(|f| f as i64);
-        Self {
+        let mut s = Self {
             windows,
             interval_minutes: num(v, "intervalMinutes", 1, 240, d.interval_minutes),
             words_per_round: num(v, "wordsPerRound", 1, 60, d.words_per_round),
@@ -273,12 +392,60 @@ impl Settings {
             float_ball: flag(v, "floatBall", d.float_ball),
             float_x: opt_coord(v, "floatX"),
             float_y: opt_coord(v, "floatY"),
+            // 球小到 32 以下就只剩一个点，大到 120 已经比快捷菜单还宽，两头都没意义
+            float_ball_size: num(v, "floatBallSize", 32, 120, d.float_ball_size),
+            float_ball_image: safe_file_name(text(v, "floatBallImage", "")),
             update_auto_check: flag(v, "updateAutoCheck", d.update_auto_check),
             update_checked_at: opt_ts(v, "updateCheckedAt"),
             context_translate_enabled: flag(v, "contextTranslateEnabled", d.context_translate_enabled),
             translation_model_id: v.get("translationModelId").and_then(|x| x.as_i64()),
             context_import_dir: text(v, "contextImportDir", "").trim().to_string(),
+            word_rain: flag(v, "wordRain", d.word_rain),
+            word_rain_source: match text(v, "wordRainSource", "mix") {
+                "wrong" => WordRainSource::Wrong,
+                "due" => WordRainSource::Due,
+                "today" => WordRainSource::Today,
+                "mix" => WordRainSource::Mix,
+                _ => d.word_rain_source,
+            },
+            word_rain_min_interval: num(v, "wordRainMinInterval", 5, 300, d.word_rain_min_interval),
+            word_rain_max_interval: num(v, "wordRainMaxInterval", 5, 300, d.word_rain_max_interval),
+            word_rain_per_batch: num(v, "wordRainPerBatch", 1, 5, d.word_rain_per_batch),
+            word_rain_max_live: num(v, "wordRainMaxLive", 1, 8, d.word_rain_max_live),
+            word_rain_speed: num(v, "wordRainSpeed", 20, 200, d.word_rain_speed),
+            word_rain_direction: match text(v, "wordRainDirection", "rtl") {
+                "ltr" => WordRainDirection::Ltr,
+                "rtl" => WordRainDirection::Rtl,
+                _ => d.word_rain_direction,
+            },
+            word_rain_font_size: num(v, "wordRainFontSize", 12, 40, d.word_rain_font_size),
+            word_rain_font_family: text(v, "wordRainFontFamily", "").trim().to_string(),
+            word_rain_color_mode: match text(v, "wordRainColorMode", "accent") {
+                "solid" => WordRainColorMode::Solid,
+                "random" => WordRainColorMode::Random,
+                "accent" => WordRainColorMode::Accent,
+                _ => d.word_rain_color_mode,
+            },
+            word_rain_color: safe_hex_color(text(v, "wordRainColor", "")),
+            word_rain_opacity: num(v, "wordRainOpacity", 20, 100, d.word_rain_opacity),
+            word_rain_stroke: flag(v, "wordRainStroke", d.word_rain_stroke),
+            word_rain_lanes: num(v, "wordRainLanes", 1, 3, d.word_rain_lanes),
+            word_rain_top_offset: num(v, "wordRainTopOffset", 0, 400, d.word_rain_top_offset),
+            word_rain_show_phonetic: flag(v, "wordRainShowPhonetic", d.word_rain_show_phonetic),
+            word_rain_hover_delay: num(v, "wordRainHoverDelay", 0, 2000, d.word_rain_hover_delay),
+            word_rain_only_in_window: flag(v, "wordRainOnlyInWindow", d.word_rain_only_in_window),
+            word_rain_hide_fullscreen: flag(v, "wordRainHideFullscreen", d.word_rain_hide_fullscreen),
+            word_rain_display: match text(v, "wordRainDisplay", "primary") {
+                "cursor" => WordRainDisplay::Cursor,
+                "primary" => WordRainDisplay::Primary,
+                _ => d.word_rain_display,
+            },
+        };
+        // 间隔上下限录反了也要能用：把上限抬到下限，别让生成器算出负延时
+        if s.word_rain_max_interval < s.word_rain_min_interval {
+            s.word_rain_max_interval = s.word_rain_min_interval;
         }
+        s
     }
 }
 
@@ -323,6 +490,20 @@ fn safe_proxy(raw: &str) -> String {
         .collect()
 }
 
+/// 飘词颜色只接受 #RGB / #RRGGBB，别的一律回退到默认蓝，
+/// 免得渲染层把 `url(...)` 之类的字符串塞进 style
+fn safe_hex_color(raw: &str) -> String {
+    let t = raw.trim();
+    let ok = matches!(t.len(), 4 | 7)
+        && t.starts_with('#')
+        && t[1..].chars().all(|c| c.is_ascii_hexdigit());
+    if ok {
+        t.to_string()
+    } else {
+        "#3B82F6".to_string()
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WordInput {
@@ -349,6 +530,16 @@ pub struct WordQuery {
     pub sort: Option<String>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
+}
+
+/// 桌面飘词要显示的一个词：只要够渲染的最小集合，别把整行 WordRow 塞过去
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct WordRainWord {
+    pub id: i64,
+    pub term: String,
+    pub phonetic: String,
+    pub meaning: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -623,6 +814,15 @@ pub struct UpdateInfo {
     pub published_at: Option<String>,
     /// 本次检查的时刻（毫秒）
     pub checked_at: i64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct FloatBallState {
+    /// 球体直径（逻辑像素）
+    pub size: i64,
+    /// 自定义图标的 data URL；None = 用默认软件图标
+    pub image_url: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

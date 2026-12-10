@@ -41,8 +41,9 @@ struct Spec {
 
 pub fn open(app: &AppHandle, round_id: i64, mode: ReviewMode, lock_level: LockLevel, lock_all: bool) -> bool {
     close_all(app);
-    // 复习期间收起悬浮球，避免挡住弹窗或成为绕过入口
+    // 复习期间收起悬浮球与飘词，避免挡住弹窗或成为绕过入口
     crate::floatball::set_visible(app, false);
+    crate::wordrain::set_visible(app, false);
 
     let mut specs: Vec<Spec> = Vec::new();
     match mode {
@@ -221,10 +222,11 @@ pub fn close_all(app: &AppHandle) {
             let _ = win.destroy();
         }
     }
-    // 一轮复习结束（而不是刚开始的预清理）才把悬浮球放回来
+    // 一轮复习结束（而不是刚开始的预清理）才把悬浮球与飘词放回来
     if had_session {
-        let enabled = app.state::<AppState>().settings().float_ball;
-        crate::floatball::set_visible(app, enabled);
+        let settings = app.state::<AppState>().settings();
+        crate::floatball::set_visible(app, settings.float_ball);
+        crate::wordrain::set_visible(app, settings.word_rain);
     }
 }
 

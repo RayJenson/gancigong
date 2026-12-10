@@ -102,6 +102,21 @@ pub fn settings_set(app: AppHandle, state: State<'_, AppState>, patch: Value) ->
     }
     if next.float_ball != before.float_ball {
         crate::floatball::set_enabled(&app, next.float_ball);
+    } else if next.float_ball_size != before.float_ball_size {
+        // 改直径要按新尺寸重排窗口，挪到后台线程，别堵在发起设置的窗口的 IPC 里
+        let handle = app.clone();
+        std::thread::spawn(move || crate::floatball::apply_size(&handle));
+    }
+    if next.word_rain != before.word_rain {
+        crate::wordrain::set_enabled(&app, next.word_rain);
+    } else if next.word_rain {
+        // 字号 / 轨道数 / 顶部偏移会改变飘词带的高度与位置，改完要重摆窗口
+        let geometry_changed = next.word_rain_font_size != before.word_rain_font_size
+            || next.word_rain_lanes != before.word_rain_lanes
+            || next.word_rain_top_offset != before.word_rain_top_offset;
+        if geometry_changed {
+            crate::wordrain::apply_settings(&app);
+        }
     }
     if settings::change_requires_recompute(&before, &next) {
         scheduler::recompute(&state);
