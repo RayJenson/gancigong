@@ -1,0 +1,116 @@
+name: 构建 macOS / Linux 安装包
+
+# 打 tag（v0.7.0 之类）会自动构建并挂到该 tag 的 Release；
+# 平时在 Actions 页面手动 Run workflow，只产出 artifact，不动 Release。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '把产物追加到哪个已存在的 Release（如 v0.6.0；留空则只存为 workflow 产物）'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      # 一边失败别把另一边也掐掉：两个平台的错误信息都要看到
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS Universal (dmg)
+            os: macos-latest
+            bundles: dmg
+            # 一个 dmg 同时跑 Intel 与 Apple Silicon，省得用户挑
+            target: universal-apple-darwin
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            artifact: macos-dmg
+            paths: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          - name: Linux x64 (AppImage + deb)
+            os: ubuntu-22.04
+            bundles: appimage,deb
+            target: ''
+            rust-targets: ''
+            artifact: linux-x64
+            paths: |
+              src-tauri/target/release/bundle/appimage/*.AppImage
+              src-tauri/target/release/bundle/deb/*.deb
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 安装 Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
+
+      - name: 缓存 Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          key: ${{ matrix.artifact }}
+
+      # Tauri v2 在 Linux 上依赖 webkit2gtk-4.1；ubuntu-22.04 是能拿到 4.1 又不至于
+      # glibc 太新的那一档，产物能在更老的发行版上跑
+      - name: 安装 Linux 系统依赖
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libxdo-dev \
+            libssl-dev \
+            patchelf \
+            build-essential \
+            file \
+            wget
+
+      - name: 安装前端依赖
+        run: npm ci
+
+      - name: 构建安装包
+        # tauri 会自己跑 beforeBuildCommand（npm run build:tauri），前端无需单独构建
+        run: npx tauri build --bundles ${{ matrix.bundles }} ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
+
+      - name: 保存为 workflow 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.paths }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: 追加到 Release
+        # 打 tag 触发时用 tag 名；手动触发时用输入框里的 tag
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          files: ${{ matrix.paths }}
+          fail_on_unmatched_files: true
+          # 不动已有正文与标题，只往 Release 里加附件
+          overwrite_files: true
