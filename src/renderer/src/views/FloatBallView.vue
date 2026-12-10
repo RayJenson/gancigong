@@ -1,25 +1,14 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted } from 'vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useNextRound } from '@renderer/lib/next-round'
+import appIcon from '@renderer/assets/app-icon.png'
 
 const isTauri = '__TAURI_INTERNALS__' in window
-const due = ref(0)
 const { hasSchedule, fraction, title } = useNextRound()
 
-let timer: number | undefined
-let offData: (() => void) | null = null
 let start: { x: number; y: number } | null = null
 let dragged = false
-
-async function refreshDue(): Promise<void> {
-  try {
-    const d = await window.ganci.dashboardState()
-    due.value = Math.max(0, d.reviewDue)
-  } catch {
-    /* 角标只是提示，读不到不影响点按 */
-  }
-}
 
 function stopDragListeners(): void {
   window.removeEventListener('pointermove', onMove)
@@ -55,16 +44,11 @@ function onContext(e: MouseEvent): void {
 
 onMounted(() => {
   document.documentElement.dataset.window = 'float'
-  void refreshDue()
-  timer = window.setInterval(() => void refreshDue(), 60_000)
-  offData = window.ganci.onDataChanged(() => void refreshDue())
   window.addEventListener('contextmenu', onContext)
 })
 
 onBeforeUnmount(() => {
   delete document.documentElement.dataset.window
-  if (timer) clearInterval(timer)
-  offData?.()
   window.removeEventListener('contextmenu', onContext)
   stopDragListeners()
 })
@@ -72,6 +56,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="float-root">
+    <!-- 外圈倒计时环：越接近下一轮该复习的时间，环走得越满 -->
     <svg class="ring" :class="{ 'is-idle': !hasSchedule }" viewBox="0 0 72 72" aria-hidden="true">
       <circle class="ring-track" cx="36" cy="36" r="31" pathLength="100" />
       <circle
@@ -84,15 +69,10 @@ onBeforeUnmount(() => {
         :stroke-dashoffset="100 - fraction * 100"
       />
     </svg>
-    <button
-      class="ball"
-      type="button"
-      :title="title"
-      aria-label="赶词工快捷菜单"
-      @pointerdown="onDown"
-    >
-      <span class="ball-mark">赶</span>
-      <span v-if="due > 0" class="ball-badge">{{ due > 99 ? '99+' : due }}</span>
+
+    <!-- 球体就是软件图标本身 -->
+    <button class="ball" type="button" :title="title" aria-label="赶词工快捷菜单" @pointerdown="onDown">
+      <img class="ball-icon" :src="appIcon" alt="赶词工" draggable="false" />
     </button>
   </div>
 </template>
@@ -130,7 +110,9 @@ onBeforeUnmount(() => {
   stroke: var(--accent);
   stroke-linecap: round;
   /* 每秒走一小格，和倒计时同步 */
-  transition: stroke-dashoffset 1s linear, opacity 240ms ease;
+  transition:
+    stroke-dashoffset 1s linear,
+    opacity 240ms ease;
 }
 
 .ring.is-idle .ring-arc {
@@ -141,24 +123,34 @@ onBeforeUnmount(() => {
   stroke: rgb(243 233 210 / 0.1);
 }
 
+/* 图标球：窗口透明，图标直接铺成圆形，只留一圈极淡描边勾出边缘 */
 .ball {
   position: relative;
   display: grid;
-  height: 56px;
-  width: 56px;
+  height: 54px;
+  width: 54px;
   place-items: center;
-  border: 1px solid rgb(255 255 255 / 0.2);
+  overflow: hidden;
+  border: 0;
   border-radius: 50%;
-  background: radial-gradient(
-    circle at 32% 26%,
-    color-mix(in srgb, var(--brand-fill) 68%, #ffffff 32%),
-    var(--brand-press) 78%
-  );
-  color: #f3e9d2;
+  padding: 0;
+  background: transparent;
   cursor: grab;
-  /* 窗口只有 72px，外阴影会被矩形边界裁成方块，这里只用内阴影做体积感 */
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 -2px 4px rgb(0 0 0 / 0.22);
-  transition: transform 140ms ease, filter 140ms ease;
+  /* 窗口只有 72px，外阴影会被矩形边界裁成方块，这里用内阴影做体积感 */
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
+  transition:
+    transform 140ms ease,
+    filter 140ms ease;
+}
+
+.ball-icon {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
 }
 
 .ball:hover {
@@ -169,32 +161,5 @@ onBeforeUnmount(() => {
 .ball:active {
   cursor: grabbing;
   transform: scale(0.98);
-}
-
-.ball-mark {
-  font-family: var(--font-term);
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1;
-  transform: translateY(-1px);
-}
-
-.ball-badge {
-  position: absolute;
-  top: -4px;
-  right: -6px;
-  display: grid;
-  min-width: 18px;
-  height: 18px;
-  place-items: center;
-  padding: 0 4px;
-  border: 2px solid var(--surface);
-  border-radius: 999px;
-  background: var(--danger);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
 }
 </style>

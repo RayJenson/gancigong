@@ -5,6 +5,17 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import type {
+  AiModel,
+  AiProvider,
+  ContextGroup,
+  ContextImportInspect,
+  ContextImportSummary,
+  ContextExportSummary,
+  ContextMaterial,
+  ContextScope,
+  ContextGlossReply,
+  ContextTranslation,
+  ContextSourceType,
   CsvPick,
   DashboardState,
   DelayResult,
@@ -19,6 +30,7 @@ import type {
   LearnRound,
   ListInfo,
   LookupHit,
+  ParsedSubtitle,
   Rating,
   ReviewSkin,
   RoundPlan,
@@ -31,6 +43,7 @@ import type {
   UnitInfo,
   UpdateInfo,
   UpsertResult,
+  WordDetail,
   WordInput,
   WordQuery,
   WordRow,
@@ -73,6 +86,7 @@ const api: GanciApi = {
   unitsDelete: (id: number) => invoke<number>('units_delete', { id }),
 
   wordsList: (query: WordQuery) => invoke<{ rows: WordRow[]; total: number }>('words_list', { query }),
+  wordDetail: (wordId: number) => invoke<WordDetail | null>('word_detail', { wordId }),
   wordsCreate: (listId: number, input: WordInput) =>
     invoke<UpsertResult>('words_create', { listId, input }),
   wordsUpdate: (id: number, input: WordInput) => invoke<WordRow>('words_update', { id, input }),
@@ -126,6 +140,88 @@ const api: GanciApi = {
   floatMenuToggle: () => invoke<void>('float_menu_toggle'),
   floatMenuClose: () => invoke<void>('float_menu_close'),
   openMain: (path?: string) => invoke<void>('open_main', { path: path ?? null }),
+
+  aiProvidersList: () => invoke<AiProvider[]>('ai_providers_list'),
+  aiProviderSave: (provider: AiProvider) =>
+    invoke<AiProvider>('ai_provider_save', {
+      id: provider.id,
+      name: provider.name,
+      baseUrl: provider.baseUrl,
+      apiKey: provider.apiKey,
+    }),
+  aiProviderDelete: (id: number) => invoke<boolean>('ai_provider_delete', { id }),
+  aiModelsList: () => invoke<AiModel[]>('ai_models_list'),
+  aiModelsSet: (providerId: number, models: string[]) =>
+    invoke<AiModel[]>('ai_models_set', { providerId, models }),
+  aiFetchModels: (baseUrl: string, apiKey: string) =>
+    invoke<string[]>('ai_fetch_models', { baseUrl, apiKey }),
+  aiModelTest: (id: number) => invoke<string>('ai_model_test', { id }),
+
+  contextGroupsList: () => invoke<ContextGroup[]>('context_groups_list'),
+  contextGroupCreate: (title: string, description: string, cover: string | null) =>
+    invoke<ContextGroup>('context_group_create', { title, description, cover }),
+  contextGroupUpdate: (
+    id: number,
+    title: string | null,
+    description: string | null,
+    cover: string | null
+  ) => invoke<ContextGroup>('context_group_update', { id, title, description, cover }),
+  contextGroupDelete: (id: number) => invoke<number>('context_group_delete', { id }),
+  contextGroupOpen: (id: number) => invoke<boolean>('context_group_open', { id }),
+  contextGroupSetLast: (id: number, materialId: number) =>
+    invoke<boolean>('context_group_set_last', { id, materialId }),
+  contextPickCover: () => invoke<CsvPick | null>('context_pick_cover'),
+  contextSaveThumbnail: (materialId: number, data: string) =>
+    invoke<string>('context_save_thumbnail', { id: materialId, data }),
+  contextScreenshotSave: (data: string) => invoke<string>('context_screenshot_save', { data }),
+  contextRevealFile: (path: string) => invoke<void>('context_reveal_file', { path }),
+  contextExportPick: () => invoke<string | null>('context_export_pick'),
+  contextExportZip: (dest: string, groupIds?: number[]) =>
+    invoke<ContextExportSummary>('context_export_zip', { dest, groupIds: groupIds ?? null }),
+  contextImportPick: () => invoke<string | null>('context_import_pick'),
+  contextImportInspect: (zipPath: string, destDir?: string | null) =>
+    invoke<ContextImportInspect>('context_import_inspect', { zipPath, destDir: destDir ?? null }),
+  contextImportZip: (zipPath: string, destDir: string) =>
+    invoke<ContextImportSummary>('context_import_zip', { zipPath, destDir }),
+  contextPickFolder: (defaultDir: string) =>
+    invoke<string | null>('context_pick_folder', { default: defaultDir }),
+  contextMediaUrl: (rel: string) => invoke<string>('context_media_url', { rel }),
+
+  contextMaterialsList: (groupId?: number | null) =>
+    invoke<ContextMaterial[]>('context_materials_list', { groupId: groupId ?? null }),
+  contextPickSubtitle: () => invoke<CsvPick | null>('context_pick_subtitle'),
+  contextPickVideo: () => invoke<CsvPick | null>('context_pick_video'),
+  contextMaterialCreate: (
+    groupId: number | null,
+    title: string,
+    sourceType: ContextSourceType,
+    source: string,
+    subtitlePath: string | null,
+    cover?: string | null
+  ) =>
+    invoke<ContextMaterial>('context_material_create', {
+      groupId,
+      title,
+      sourceType,
+      source,
+      subtitlePath,
+      cover: cover ?? null,
+    }),
+  contextMaterialUpdate: (id: number, title: string | null, cover: string | null) =>
+    invoke<ContextMaterial>('context_material_update', { id, title, cover }),
+  contextMaterialTouch: (id: number) => invoke<boolean>('context_material_touch', { id }),
+  contextMaterialDelay: (id: number, delayMs: number) =>
+    invoke<number>('context_material_delay', { id, delayMs }),
+  contextMaterialDelete: (id: number) => invoke<boolean>('context_material_delete', { id }),
+  contextMarksList: (materialId: number) => invoke<string[]>('context_marks_list', { materialId }),
+  contextMarkToggle: (materialId: number, term: string) =>
+    invoke<boolean>('context_mark_toggle', { materialId, term }),
+  contextParseSubtitle: (path: string, scope?: ContextScope) =>
+    invoke<ParsedSubtitle>('context_parse_subtitle', { path, scope: scope ?? null }),
+  contextProxyBase: () => invoke<string>('context_proxy_base'),
+  contextTranslate: (texts: string[]) => invoke<ContextTranslation>('context_translate', { texts }),
+  contextGloss: (sentences: string[], words: string[][]) =>
+    invoke<ContextGlossReply>('context_gloss', { sentences, words }),
 
   onDataChanged: (cb: () => void) => subscribe<void>('data:changed', () => cb()),
   onNavigate: (cb: (path: string) => void) => subscribe<string>('app:navigate', cb),

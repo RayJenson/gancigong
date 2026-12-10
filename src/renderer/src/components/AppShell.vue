@@ -10,6 +10,7 @@ import {
   ChevronBackOutline,
   ChevronForwardOutline,
   HomeOutline,
+  PlayCircleOutline,
   SettingsOutline,
 } from '@vicons/ionicons5'
 import { useAppStore } from '@renderer/stores/app'
@@ -31,6 +32,13 @@ const customSkin = computed(
 /** 浏览器预览跑的是内存假数据，别让人以为改动落库了 */
 const isMock = window.__GANCI_MOCK__ === true
 
+/**
+ * 需要 KeepAlive 缓存的页面组件名。加新页面时在组件里写
+ * `defineOptions({ name: 'XxxView' })`，再把名字加到这里。
+ * 只放真正需要的页面：缓存会一直占着内存和播放器。
+ */
+const KEEP_ALIVE_VIEWS = ['ContextGroupView']
+
 const RAIL_COLLAPSED_KEY = 'ganci.rail-collapsed'
 const collapsed = ref(localStorage.getItem(RAIL_COLLAPSED_KEY) === '1')
 
@@ -42,6 +50,7 @@ function toggleRail(): void {
 const NAV = [
   { key: 'dashboard', label: '主页', icon: HomeOutline, to: '/' },
   { key: 'words', label: '词库', icon: BookOutline, to: '/words' },
+  { key: 'context', label: '语境学习', icon: PlayCircleOutline, to: '/context' },
   { key: 'reinforce', label: '练习巩固', icon: BarbellOutline, to: '/reinforce' },
   { key: 'wrongs', label: '错词本', icon: AlertCircleOutline, to: '/wrongs' },
   { key: 'stats', label: '统计', icon: AnalyticsOutline, to: '/stats' },
@@ -160,8 +169,11 @@ onBeforeUnmount(() => {
       </aside>
 
       <main class="min-w-0 flex-1 overflow-y-auto">
+        <!-- 白名单内的页面留着实例（视频进度、滚动、高亮都还在），其余照旧每次重挂 -->
         <router-view v-slot="{ Component }">
-          <component :is="Component" />
+          <KeepAlive :include="KEEP_ALIVE_VIEWS" :max="4">
+            <component :is="Component" />
+          </KeepAlive>
         </router-view>
       </main>
     </div>

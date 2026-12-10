@@ -239,6 +239,34 @@ impl Dictionary {
             .collect()
     }
 
+    /// 取一条最短的中文简注（逐词注释用）。
+    /// 只给「最常用的那个义项」，做不到按句选义——那是模型的活。
+    pub fn gloss(&self, word: &str) -> Option<String> {
+        let key = word.trim().to_lowercase();
+        if key.is_empty() {
+            return None;
+        }
+        let entry = match self.entries.get(&key) {
+            Some(entry) => entry,
+            None => {
+                let base = self.inflections.get(&key)?;
+                self.entries.get(base)?
+            }
+        };
+        let gloss = first_sense(&entry.m);
+        if gloss.is_empty() {
+            None
+        } else {
+            Some(gloss)
+        }
+    }
+
+    /// 只做「词形 → 原形」的映射，不组装释义。
+    /// 语境高亮要对几千个 token 反复查，走这个别走 lookup。
+    pub fn base_form(&self, word: &str) -> Option<&str> {
+        self.inflections.get(word).map(|s| s.as_str())
+    }
+
     pub fn lookup(&self, term: &str) -> Option<LookupHit> {
         let key = term.trim().to_lowercase();
         if key.is_empty() {
@@ -251,6 +279,46 @@ impl Dictionary {
         let e = self.entries.get(base)?;
         Some(to_hit(e, Some(base.clone())))
     }
+}
+
+/// 从一段词典释义里抠出「第一个义项」：
+/// 去掉开头的词性标记（vt. / a. / n. …），按逗号分号顿号切，取第一段，再限长。
+pub fn first_sense(meaning: &str) -> String {
+    let line = meaning.lines().next().unwrap_or("").trim();
+    let body = strip_pos(line);
+    let first = body
+        .split(|c| matches!(c, ',' | '，' | ';' | '；' | '、' | '/'))
+        .map(str::trim)
+        .find(|s| !s.is_empty())
+        .unwrap_or("");
+    truncate_chars(first, 12)
+}
+
+fn strip_pos(line: &str) -> &str {
+    let bytes = line.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() && bytes[i].is_ascii_alphabetic() {
+        i += 1;
+    }
+    if i > 0 && i < bytes.len() && bytes[i] == b'.' {
+        let rest = line[i + 1..].trim_start();
+        if !rest.is_empty() {
+            return rest;
+        }
+    }
+    line
+}
+
+fn truncate_chars(text: &str, limit: usize) -> String {
+    let mut out = String::new();
+    for (i, ch) in text.chars().enumerate() {
+        if i >= limit {
+            out.push('…');
+            break;
+        }
+        out.push(ch);
+    }
+    out.trim().to_string()
 }
 
 /// 查询里是否含中文（含扩展 A 区），用来决定要不要走释义匹配
@@ -292,4 +360,27 @@ pub fn find_file(dirs: &[PathBuf], rel: &str) -> Option<PathBuf> {
     dirs.iter()
         .map(|d| d.join(rel))
         .find(|p| Path::new(p).exists())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::first_sense;
+
+    #[test]
+    fn first_sense_takes_one_item_and_drops_pos() {
+        assert_eq!(first_sense("vt. 放弃, 抛弃, 遗弃"), "放弃");
+        assert_eq!(first_sense("a. 不可避免的, 必然的"), "不可避免的");
+        assert_eq!(first_sense("n. 细看, 仔细检查, 监视"), "细看");
+        assert_eq!(first_sense("prep. 的, 属于"), "的");
+        assert_eq!(first_sense(""), "");
+        // 只有中文、没有词性前缀也要能用
+        assert_eq!(first_sense("韧性；恢复力"), "韧性");
+    }
+
+    #[test]
+    fn first_sense_caps_length() {
+        let out = first_sense("n. 一二三四五六七八九十十一十二十三");
+        assert!(out.chars().count() <= 13, "简注太长：{out}");
+        assert!(out.ends_with('…'), "截断要带省略号：{out}");
+    }
 }

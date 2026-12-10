@@ -124,8 +124,10 @@ function lastFrontBuild() {
 const front = stampOf(FRONT_WATCH)
 const rust = stampOf(RUST_WATCH)
 const lastFront = lastFrontBuild()
+const exeMtime = existsSync(devExe) ? statSync(devExe).mtimeMs : 0
 const frontStale = forceBuild || lastFront === 0 || front.t > lastFront
-const rustStale = forceBuild || !existsSync(devExe) || rust.t > statSync(devExe).mtimeMs
+// 前端是嵌进 exe 的：前端构建比 exe 新也得重编，否则窗口里还是旧界面（只重打前端不重编会踩这个坑）
+const rustStale = forceBuild || !exeMtime || rust.t > exeMtime || lastFront > exeMtime
 
 const label = (p) => (p ? relative(root, p).replace(/\\/g, '/') : '?')
 

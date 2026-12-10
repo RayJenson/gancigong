@@ -104,6 +104,12 @@ pub struct Settings {
     pub update_auto_check: bool,
     /// 上次成功检查更新的时间（毫秒时间戳），None = 从没查过
     pub update_checked_at: Option<i64>,
+    /// 语境学习：是否调用在线翻译（把字幕整句翻成中文）
+    pub context_translate_enabled: bool,
+    /// 翻译用哪个模型（ai_models.id），None = 取第一个可用的
+    pub translation_model_id: Option<i64>,
+    /// 语境内容导入的默认目录，空串 = 「文档/赶词工导入」
+    pub context_import_dir: String,
 }
 
 impl Default for Settings {
@@ -139,6 +145,9 @@ impl Default for Settings {
             float_y: None,
             update_auto_check: true,
             update_checked_at: None,
+            context_translate_enabled: false,
+            translation_model_id: None,
+            context_import_dir: String::new(),
         }
     }
 }
@@ -266,6 +275,9 @@ impl Settings {
             float_y: opt_coord(v, "floatY"),
             update_auto_check: flag(v, "updateAutoCheck", d.update_auto_check),
             update_checked_at: opt_ts(v, "updateCheckedAt"),
+            context_translate_enabled: flag(v, "contextTranslateEnabled", d.context_translate_enabled),
+            translation_model_id: v.get("translationModelId").and_then(|x| x.as_i64()),
+            context_import_dir: text(v, "contextImportDir", "").trim().to_string(),
         }
     }
 }
@@ -359,6 +371,29 @@ pub struct WordRow {
     pub reps: i64,
     pub lapses: i64,
     pub last_rating: Option<i64>,
+}
+
+/// 内置词书的扩展信息：真题、例句、同近义、同根、短语等（均为 JSON 数组的原始字符串，
+/// 前端按需 JSON.parse，后续加字段不用改 Rust 接口）
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct WordDetail {
+    pub word_id: i64,
+    pub source: String,
+    pub book_key: String,
+    pub source_word_id: String,
+    pub book_id: String,
+    pub uk_phone: String,
+    pub us_phone: String,
+    pub examples: String,
+    pub exam_sentences: String,
+    pub quizzes: String,
+    pub synonyms: String,
+    pub antonyms: String,
+    pub rel_words: String,
+    pub phrases: String,
+    pub memory: String,
+    pub extra_json: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

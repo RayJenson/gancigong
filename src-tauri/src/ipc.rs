@@ -256,6 +256,41 @@ pub fn words_move(
     Ok(n)
 }
 
+/// 读内置词书的扩展详情（真题/例句/同近义/同根/短语/记忆法）。
+/// 用户自建词没有详情行，返回 null，前端照旧用基础字段。
+#[tauri::command]
+pub fn word_detail(state: State<'_, AppState>, word_id: i64) -> Result<Option<WordDetail>, String> {
+    let conn = lock(&state.db);
+    conn.query_row(
+        "select word_id, source, book_key, source_word_id, book_id, uk_phone, us_phone,
+                examples, exam_sentences, quizzes, synonyms, antonyms, rel_words, phrases, memory, extra_json
+         from word_details where word_id = ?1",
+        [word_id],
+        |r| {
+            Ok(WordDetail {
+                word_id: r.get(0)?,
+                source: r.get(1)?,
+                book_key: r.get(2)?,
+                source_word_id: r.get(3)?,
+                book_id: r.get(4)?,
+                uk_phone: r.get(5)?,
+                us_phone: r.get(6)?,
+                examples: r.get(7)?,
+                exam_sentences: r.get(8)?,
+                quizzes: r.get(9)?,
+                synonyms: r.get(10)?,
+                antonyms: r.get(11)?,
+                rel_words: r.get(12)?,
+                phrases: r.get(13)?,
+                memory: r.get(14)?,
+                extra_json: r.get(15)?,
+            })
+        },
+    )
+    .optional()
+    .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn words_list(state: State<'_, AppState>, query: WordQuery) -> Result<WordListPage, String> {
     let conn = lock(&state.db);

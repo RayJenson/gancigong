@@ -1,0 +1,152 @@
+{
+  "version": 1,
+  "source": "KyleBing/english-vocabulary (BSD-3-Clause)",
+  "generatedAt": "2026-12-09T08:42:46.374Z",
+  "note": "full 档 JSONL 正序目录；分册合并去重后按字母正序",
+  "books": [
+    {
+      "key": "junior",
+      "name": "初中词汇",
+      "remark": "KyleBing/english-vocabulary · 初中（BSD-3-Clause）",
+      "tag": "初中",
+      "count": 1987,
+      "bytes": 1114450,
+      "report": {
+        "key": "junior",
+        "name": "初中词汇",
+        "rawLines": 3223,
+        "uniqueWords": 1987,
+        "skippedBadShape": 0,
+        "normalizedTerms": 0,
+        "noPhonetic": 2,
+        "withExamples": 1961,
+        "withExamSentences": 0,
+        "withQuizzes": 69,
+        "withSynonyms": 1804,
+        "withRelWords": 1531,
+        "withPhrases": 1776,
+        "withMemory": 498
+      }
+    },
+    {
+      "key": "senior",
+      "name": "高中词汇",
+      "remark": "KyleBing/english-vocabulary · 高中（BSD-3-Clause）",
+      "tag": "高中",
+      "count": 3743,
+      "bytes": 1792314,
+      "report": {
+        "key": "senior",
+        "name": "高中词汇",
+        "rawLines": 6008,
+        "uniqueWords": 3743,
+        "skippedBadShape": 0,
+        "normalizedTerms": 0,
+        "noPhonetic": 12,
+        "withExamples": 3665,
+        "withExamSentences": 0,
+        "withQuizzes": 0,
+        "withSynonyms": 3412,
+        "withRelWords": 2881,
+        "withPhrases": 3184,
+        "withMemory": 985
+      }
+    },
+    {
+      "key": "cet4",
+      "name": "英语四级",
+      "remark": "KyleBing/english-vocabulary · CET4（BSD-3-Clause）",
+      "tag": "四级",
+      "count": 4544,
+      "bytes": 2657314,
+      "report": {
+        "key": "cet4",
+        "name": "英语四级",
+        "rawLines": 7508,
+        "uniqueWords": 4544,
+        "skippedBadShape": 0,
+        "normalizedTerms": 0,
+        "noPhonetic": 22,
+        "withExamples": 4450,
+        "withExamSentences": 2700,
+        "withQuizzes": 252,
+        "withSynonyms": 4247,
+        "withRelWords": 3746,
+        "withPhrases": 3767,
+        "withMemory": 1798
+      }
+    },
+    {
+      "key": "cet6",
+      "name": "英语六级",
+      "remark": "KyleBing/english-vocabulary · CET6（BSD-3-Clause）",
+      "tag": "六级",
+      "count": 3991,
+      "bytes": 1964634,
+      "report": {
+        "key": "cet6",
+        "name": "英语六级",
+        "rawLines": 5651,
+        "uniqueWords": 3991,
+        "skippedBadShape": 0,
+        "normalizedTerms": 0,
+        "noPhonetic": 15,
+        "withExamples": 3898,
+        "withExamSentences": 1882,
+        "withQuizzes": 265,
+        "withSynonyms": 3751,
+        "withRelWords": 3292,
+        "withPhrases": 2924,
+        "withMemory": 1837
+      }
+    },
+    {
+      "key": "ky",
+      "name": "考研英语",
+      "remark": "KyleBing/english-vocabulary · 考研（BSD-3-Clause）",
+      "tag": "考研",
+      "count": 5046,
+      "bytes": 2243036,
+      "report": {
+        "key": "ky",
+        "name": "考研英语",
+        "rawLines": 9602,
+        "uniqueWords": 5046,
+        "skippedBadShape": 0,
+        "normalizedTerms": 1,
+        "noPhonetic": 1,
+        "withExamples": 4986,
+        "withExamSentences": 0,
+        "withQuizzes": 0,
+        "withSynonyms": 4787,
+        "withRelWords": 4153,
+        "withPhrases": 4120,
+        "withMemory": 2245
+      }
+    },
+    {
+      "key": "toefl",
+      "name": "托福词汇",
+      "remark": "KyleBing/english-vocabulary · TOEFL（BSD-3-Clause）",
+      "tag": "托福",
+      "count": 10366,
+      "bytes": 3625967,
+      "report": {
+        "key": "toefl",
+        "name": "托福词汇",
+        "rawLines": 13477,
+        "uniqueWords": 10366,
+        "skippedBadShape": 0,
+        "normalizedTerms": 1,
+        "noPhonetic": 102,
+        "withExamples": 9467,
+        "withExamSentences": 0,
+        "withQuizzes": 0,
+        "withSynonyms": 8838,
+        "withRelWords": 7633,
+        "withPhrases": 6060,
+        "withMemory": 3221
+      }
+    }
+  ]
+}

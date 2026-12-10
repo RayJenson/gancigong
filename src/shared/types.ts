@@ -63,6 +63,36 @@ export interface Settings {
   updateAutoCheck: boolean
   /** 上次检查成功的时间戳（毫秒），null = 从没查过 */
   updateCheckedAt: number | null
+  /** 语境学习：是否调用在线翻译（整句翻成中文） */
+  contextTranslateEnabled: boolean
+  /** 翻译用哪个模型（AiModel.id），null = 用第一个可用的 */
+  translationModelId: number | null
+  /** 语境内容导入的默认目录，空串 = 「文档/赶词工导入」 */
+  contextImportDir: string
+}
+
+/** 服务商：一个 Key 对应一家，下面挂若干模型 */
+export interface AiProvider {
+  /** 新建时传 0 */
+  id: number
+  /** 显示名，比如「智谱 GLM」 */
+  name: string
+  /** 不带 /chat/completions，例如 https://open.bigmodel.cn/api/paas/v4 */
+  baseUrl: string
+  apiKey: string
+  createdAt: number
+}
+
+/** 某服务商下的一个模型 */
+export interface AiModel {
+  id: number
+  providerId: number
+  /** 冗余的服务商名，方便前端分组 */
+  providerName: string
+  /** 模型 id，例如 glm-4-flash */
+  model: string
+  enabled: boolean
+  createdAt: number
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -92,6 +122,9 @@ export const DEFAULT_SETTINGS: Settings = {
   floatY: null,
   updateAutoCheck: true,
   updateCheckedAt: null,
+  contextTranslateEnabled: false,
+  translationModelId: null,
+  contextImportDir: '',
 }
 
 /** 一次更新检查的结果，对应 Rust 的 UpdateInfo */
@@ -116,6 +149,26 @@ export interface ThemeState {
   /** 背景图 data URL，没有自定义背景时为 null */
   backgroundUrl: string | null
   scrim: number
+}
+
+/** 内置词书扩展详情；各字段是 JSON 字符串，按需 JSON.parse */
+export interface WordDetail {
+  wordId: number
+  source: string
+  bookKey: string
+  sourceWordId: string
+  bookId: string
+  ukPhone: string
+  usPhone: string
+  examples: string
+  examSentences: string
+  quizzes: string
+  synonyms: string
+  antonyms: string
+  relWords: string
+  phrases: string
+  memory: string
+  extraJson: string
 }
 
 export interface WordRow {
@@ -395,6 +448,171 @@ export interface TtsClip {
   engine: TtsEngine
 }
 
+/* ------------------------------------------------------------------ *
+ * 语境学习：用户自己的视频 + 自己的字幕，只高亮自己词库里的词
+ * ------------------------------------------------------------------ */
+
+/** local = 本地视频；url = 网络地址；none = 只有字幕，不看视频 */
+export type ContextSourceType = 'local' | 'url' | 'none'
+
+/** 取哪些词去字幕里找：当前词书 / 全部 / 仅到期 */
+export type ContextScope = 'active_list' | 'all' | 'due'
+
+/** new = 还没学过；due = 待复习；learning = 学习中；mastered = 已掌握 */
+export type ContextWordStatus = 'new' | 'due' | 'learning' | 'mastered'
+
+/** 一组语境材料 = 一门课 / 一个系列，下面挂若干集 */
+export interface ContextGroup {
+  id: number
+  title: string
+  description: string
+  /** 组封面（数据目录下的相对路径） */
+  cover: string | null
+  createdAt: number
+  lastOpenedAt: number | null
+  /** 上次播到哪一集，进入组时自动定位 */
+  lastMaterialId: number | null
+  episodeCount: number
+  /** 没设组封面时，用第一集封面兜底 */
+  fallbackCover: string | null
+  /** 上次播到第几集（1 开始）；0 = 还没播过 */
+  lastEpisodeNo: number
+}
+
+export interface ContextMaterial {
+  id: number
+  title: string
+  sourceType: ContextSourceType
+  source: string
+  /** 字幕副本在数据目录 context/ 下的相对路径 */
+  subtitlePath: string | null
+  createdAt: number
+  lastOpenedAt: number | null
+  /** 字幕延迟（毫秒）：正数 = 字幕整体延后，用来对齐「字幕比画面快」的源 */
+  subtitleDelayMs: number
+  /** 所属组 */
+  groupId: number | null
+  /** 单集封面（数据目录下的相对路径）；空 = 用视频截帧或占位图 */
+  cover: string | null
+}
+
+export interface SubtitleLine {
+  index: number
+  startMs: number
+  endMs: number
+  text: string
+  /** 切好的词，逐个带中文简注 */
+  tokens: TokenSpan[]
+}
+
+/** 一个字幕行里的词；start/end 是 UTF-16 位置，可直接 slice */
+export interface TokenSpan {
+  start: number
+  end: number
+  /** 字幕里出现的原始词形 */
+  surface: string
+  /** 中文简注（只给最常用的一个义项）；查不到为空串 */
+  gloss: string
+  /** 命中词库时的标准词形 */
+  term: string | null
+  status: ContextWordStatus | null
+  wordId: number | null
+  /**
+   * 这个词在音轨里开始念的时刻（毫秒）。
+   * 只有带逐词时间轴的字幕（YouTube 自动字幕的 VTT）才有；其余为 null，不做逐词高亮。
+   */
+  startMs: number | null
+  /** 这个词念完的时刻（下一个词开口 / 本行结束） */
+  endMs: number | null
+}
+
+/** 本材料里命中过的词，点词弹卡直接用 */
+export interface ContextWord {
+  wordId: number
+  term: string
+  phonetic: string
+  meaning: string
+  status: ContextWordStatus
+}
+
+export interface ParsedSubtitle {
+  lines: SubtitleLine[]
+  /** 命中的不同单词数 */
+  matchedCount: number
+  /** 高亮片段出现次数 */
+  occurrences: number
+  /** 字幕总词数 */
+  totalWords: number
+  durationMs: number
+  words: ContextWord[]
+}
+
+/** 整句翻译的返回：translations 与入参一一对应 */
+export interface ContextTranslation {
+  translations: string[]
+  /** 命中的缓存条数 */
+  cached: number
+  /** 这次请求出去的条数（会计费） */
+  fetched: number
+  /** 其中本次新译的条数 */
+  newly: number
+  /** 失败的分批数（内容审核、超时等），不影响其他批次 */
+  failed: number
+  /** 第一条失败原因的友好提示；空串表示全部成功 */
+  warning: string
+}
+
+/** 逐词语境简注的返回：glosses 与入参 sentences 一一对应 */
+export interface ContextGlossReply {
+  /** 每项是「词 → 简注」，只含这次请求的词 */
+  glosses: Record<string, string>[]
+  /** 命中的缓存条数（按「句子 + 词」算） */
+  cached: number
+  /** 这次请求出去的句数（会计费） */
+  fetched: number
+  /** 失败的分批数 */
+  failed: number
+  /** 第一条失败原因的友好提示；空串表示全部成功 */
+  warning: string
+}
+
+/** 语境内容导出结果 */
+export interface ContextExportSummary {
+  path: string
+  groups: number
+  episodes: number
+  bytes: number
+}
+
+/** 导入前的体检：包内容量、默认落点与可用空间 */
+export interface ContextImportInspect {
+  zipPath: string
+  groups: number
+  episodes: number
+  /** 解压后占用（未压缩总大小） */
+  totalBytes: number
+  defaultDir: string
+  /** 目标盘可用空间；拿不到为 null */
+  freeBytes: number | null
+}
+
+export interface ContextImportSummary {
+  groups: number
+  episodes: number
+  dir: string
+  bytes: number
+}
+
+/** 导入/导出进度事件（context-io） */
+export interface ContextIoProgress {
+  kind: 'export' | 'import'
+  phase: string
+  processed: number
+  total: number
+  percent: number
+  current: string
+}
+
 /** 桥接给渲染层的 API，preload 实现、renderer 消费 */
 export interface GanciApi {
   settingsAll(): Promise<SettingsBundle>
@@ -429,6 +647,8 @@ export interface GanciApi {
   unitsDelete(id: number): Promise<number>
 
   wordsList(query: WordQuery): Promise<{ rows: WordRow[]; total: number }>
+  /** 内置词书的真题/例句等同源信息；用户自建词返回 null */
+  wordDetail(wordId: number): Promise<WordDetail | null>
   wordsCreate(listId: number, input: WordInput): Promise<UpsertResult>
   wordsUpdate(id: number, input: WordInput): Promise<WordRow>
   wordsDelete(ids: number[]): Promise<number>
@@ -494,6 +714,94 @@ export interface GanciApi {
   floatMenuClose(): Promise<void>
   /** 显示主窗口并跳到指定路由（以 / 开头） */
   openMain(path?: string): Promise<void>
+
+  /* ---- 模型配置 ---- */
+  aiProvidersList(): Promise<AiProvider[]>
+  /** id 传 0 表示新建 */
+  aiProviderSave(provider: AiProvider): Promise<AiProvider>
+  /** 删服务商会连带它的模型 */
+  aiProviderDelete(id: number): Promise<boolean>
+  aiModelsList(): Promise<AiModel[]>
+  /** 覆盖式保存某服务商下选中的模型 */
+  aiModelsSet(providerId: number, models: string[]): Promise<AiModel[]>
+  /** 用 Base URL / Key 拉取该服务商的可选模型 */
+  aiFetchModels(baseUrl: string, apiKey: string): Promise<string[]>
+  /** 发一句最短的话验证模型是否可用 */
+  aiModelTest(id: number): Promise<string>
+
+  /* ---- 语境学习 ---- */
+  contextGroupsList(): Promise<ContextGroup[]>
+  contextGroupCreate(title: string, description: string, cover: string | null): Promise<ContextGroup>
+  /** cover 传 null = 不改；传空串 = 清空 */
+  contextGroupUpdate(
+    id: number,
+    title: string | null,
+    description: string | null,
+    cover: string | null
+  ): Promise<ContextGroup>
+  /** 删组连同组内所有集，返回删掉的集数 */
+  contextGroupDelete(id: number): Promise<number>
+  /** 记录组的打开时间（用于排序） */
+  contextGroupOpen(id: number): Promise<boolean>
+  /** 记住这个组上次播到哪一集 */
+  contextGroupSetLast(id: number, materialId: number): Promise<boolean>
+  /** 选一张本地图片当封面，返回数据目录下的相对路径 */
+  contextPickCover(): Promise<CsvPick | null>
+  /** 把视频截帧（data URL）存成这一集的封面 */
+  contextSaveThumbnail(materialId: number, data: string): Promise<string>
+  /** 播放器截图（画面 + 字幕已合成）存成 PNG，返回落盘路径 */
+  contextScreenshotSave(data: string): Promise<string>
+  /** 在文件管理器里定位文件；相对路径按数据目录解析 */
+  contextRevealFile(path: string): Promise<void>
+  /** 选一个保存位置并触发导出（选完由调用方再执行） */
+  contextExportPick(): Promise<string | null>
+  contextExportZip(dest: string, groupIds?: number[]): Promise<ContextExportSummary>
+  /** 选要导入的 ZIP 包 */
+  contextImportPick(): Promise<string | null>
+  /** 读清单、汇总解压体积并查目标盘剩余空间 */
+  contextImportInspect(zipPath: string, destDir?: string | null): Promise<ContextImportInspect>
+  contextImportZip(zipPath: string, destDir: string): Promise<ContextImportSummary>
+  contextPickFolder(defaultDir: string): Promise<string | null>
+  /** 相对路径 → 可直接放进 img src 的地址 */
+  contextMediaUrl(rel: string): Promise<string>
+
+  contextMaterialsList(groupId?: number | null): Promise<ContextMaterial[]>
+  /** 选择字幕文件，复制进数据目录后返回相对路径 */
+  contextPickSubtitle(): Promise<CsvPick | null>
+  /** 选择本地视频文件，原路径返回，不复制 */
+  contextPickVideo(): Promise<CsvPick | null>
+  contextMaterialCreate(
+    groupId: number | null,
+    title: string,
+    sourceType: ContextSourceType,
+    source: string,
+    subtitlePath: string | null,
+    cover?: string | null
+  ): Promise<ContextMaterial>
+  /** title / cover 传 null = 不改；cover 传空串 = 清空 */
+  contextMaterialUpdate(
+    id: number,
+    title: string | null,
+    cover: string | null
+  ): Promise<ContextMaterial>
+  contextMaterialTouch(id: number): Promise<boolean>
+  /** 设置字幕延迟（毫秒），返回服务端夹取后的实际值 */
+  contextMaterialDelay(id: number, delayMs: number): Promise<number>
+  contextMaterialDelete(id: number): Promise<boolean>
+  contextMarksList(materialId: number): Promise<string[]>
+  /** 返回 true = 已标记，false = 取消标记 */
+  contextMarkToggle(materialId: number, term: string): Promise<boolean>
+  /** 解析字幕并做词库高亮匹配 */
+  contextParseSubtitle(path: string, scope?: ContextScope): Promise<ParsedSubtitle>
+  /** 取流代理的基地址，m3u8 / 本地视频都从它走 */
+  contextProxyBase(): Promise<string>
+  /** 整句翻译：一次传一批句子，返回与入参一一对应的中文；命中缓存不重复计费 */
+  contextTranslate(texts: string[]): Promise<ContextTranslation>
+  /**
+   * 逐词语境简注：按整句意思给每个词一条最小中文释义。
+   * sentences 与 words 一一对应；同一句 + 同一个词只请求一次，之后走缓存。
+   */
+  contextGloss(sentences: string[], words: string[][]): Promise<ContextGlossReply>
 
   onDataChanged(cb: () => void): () => void
   onNavigate(cb: (path: string) => void): () => void

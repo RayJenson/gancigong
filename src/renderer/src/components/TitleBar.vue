@@ -4,7 +4,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { NIcon } from 'naive-ui'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { UnlistenFn } from '@tauri-apps/api/event'
-import { CloseOutline, CopyOutline, RemoveOutline, SquareOutline } from '@vicons/ionicons5'
+import {
+  ChevronBackOutline,
+  CloseOutline,
+  CopyOutline,
+  RemoveOutline,
+  SquareOutline,
+} from '@vicons/ionicons5'
 import appIcon from '@renderer/assets/app-icon.png'
 import type { DictHit } from '@shared/types'
 
@@ -25,6 +31,19 @@ let debounce: number | undefined
 let requestId = 0
 
 const showSearch = () => route.name !== 'learn'
+
+/** 有上一页才回退；没有历史（比如刚启动就在首页）就回主页，别让按钮点了没反应 */
+const canGoBack = ref(false)
+
+function syncCanGoBack(): void {
+  const state = window.history.state as { back?: string | null } | null
+  canGoBack.value = Boolean(state?.back)
+}
+
+function goBack(): void {
+  if (canGoBack.value) router.back()
+  else void router.push({ name: 'dashboard' })
+}
 
 const CJK_RE = /[\u3400-\u4DBF\u4E00-\u9FFF]/
 
@@ -97,7 +116,9 @@ watch(
   () => {
     query.value = ''
     closeSearch()
-  }
+    syncCanGoBack()
+  },
+  { immediate: true, flush: 'post' }
 )
 
 function pick(hit: DictHit): void {
@@ -184,6 +205,16 @@ onBeforeUnmount(() => {
         <b>赶词工</b>
       </span>
     </div>
+
+    <button
+      class="tb-back"
+      type="button"
+      title="返回上一页"
+      aria-label="返回上一页"
+      @click="goBack"
+    >
+      <n-icon :component="ChevronBackOutline" :size="17" />
+    </button>
 
     <div v-if="showSearch()" ref="searchWrap" class="tb-search">
       <div class="tb-search-box" :class="{ 'is-open': open }">
@@ -315,10 +346,45 @@ onBeforeUnmount(() => {
   margin-left: auto;
 }
 
+/* 顶栏返回 */
+.tb-back {
+  display: grid;
+  height: 32px;
+  width: 32px;
+  flex: none;
+  margin-left: 16px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--soft);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    background var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease);
+}
+
+.tb-back:hover {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.tb-back:active {
+  transform: scale(0.94);
+}
+
+.tb-back:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
 /* 顶栏搜索 */
 .tb-search {
   position: relative;
-  margin-left: 22px;
+  margin-left: 10px;
   width: min(326px, 30vw);
 }
 
@@ -474,7 +540,11 @@ onBeforeUnmount(() => {
 @media (max-width: 1000px) {
   .tb-search {
     width: min(240px, 28vw);
-    margin-left: 16px;
+    margin-left: 8px;
+  }
+
+  .tb-back {
+    margin-left: 12px;
   }
 
   .tb-search-pop {

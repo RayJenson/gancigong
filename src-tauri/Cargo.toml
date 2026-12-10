@@ -41,9 +41,13 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 futures-util = "0.3"
 sha2 = "0.10"
 base64 = "0.22"
+# 语境内容的导入/导出包：视频不压缩（本来就是压缩流），字幕和封面走 deflate
+zip = { version = "2", default-features = false, features = ["deflate"] }
+# 随包内置词书用 gzip 压缩发布，首次启动解压
+flate2 = "1"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Registry"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Registry", "Win32_Storage_FileSystem"] }
 
 [profile.dev]
 incremental = true

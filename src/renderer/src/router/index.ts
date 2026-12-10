@@ -13,6 +13,12 @@ const routes = [
   { path: '/reinforce', name: 'reinforce', component: () => import('@renderer/views/ReinforceView.vue'), meta: { title: '练习巩固', nav: 'reinforce' } },
   { path: '/learn', name: 'learn', component: () => import('@renderer/views/LearnView.vue'), meta: { title: '背单词', immersive: true } },
   { path: '/wrongs', name: 'wrongs', component: () => import('@renderer/views/WrongsView.vue'), meta: { title: '错词本', nav: 'wrongs' } },
+  // 语境学习：用户自己的视频 + 自己的字幕，只高亮自己词库里的词
+  { path: '/context', name: 'context', component: () => import('@renderer/views/ContextView.vue'), meta: { title: '语境学习', nav: 'context' } },
+  // 某个组的播放页：左上视频、左下字幕、右侧组信息与选集
+  // 这一页被 AppShell 的 KeepAlive 缓存（见 KEEP_ALIVE_VIEWS），
+  // 点字幕里的词跳去详情再回来，视频接着播，不从头上开始
+  { path: '/context/:groupId', name: 'context-group', component: () => import('@renderer/views/ContextGroupView.vue'), meta: { title: '语境学习', nav: 'context' } },
   // 复习弹窗、副屏遮罩与桌面悬浮球都是独立窗口，不带应用外壳
   { path: '/review', name: 'review', component: () => import('@renderer/views/ReviewView.vue'), meta: { bare: true } },
   { path: '/cover', name: 'cover', component: () => import('@renderer/views/CoverView.vue'), meta: { bare: true } },
@@ -27,4 +33,4 @@ export default createRouter({
   routes,
 })
 
-export type NavKey = 'dashboard' | 'words' | 'reinforce' | 'wrongs' | 'settings' | 'stats'
+export type NavKey = 'dashboard' | 'words' | 'context' | 'reinforce' | 'wrongs' | 'settings' | 'stats'

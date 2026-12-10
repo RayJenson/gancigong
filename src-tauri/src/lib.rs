@@ -1,9 +1,13 @@
+mod ai;
 mod autostart;
+mod context;
+mod context_io;
 mod csv_io;
 mod db;
 mod dictionary;
 mod floatball;
 mod flow;
+mod gloss;
 mod ipc;
 mod kiosk;
 mod models;
@@ -14,10 +18,12 @@ mod settings;
 mod state;
 mod theme;
 mod tray;
+mod translate;
 mod tts;
 mod tts_drm;
 mod updater;
 mod util;
+mod wordbooks;
 mod words;
 
 use crate::dictionary::Dictionary;
@@ -70,6 +76,27 @@ fn boxed_error(message: String) -> Box<dyn std::error::Error> {
     Box::new(std::io::Error::new(std::io::ErrorKind::Other, message))
 }
 
+/// 把 panic 落盘到数据目录。
+///
+/// GUI 程序的 stderr 基本看不到，用户报「启动闪退」时我们只能猜。
+/// 有了这个文件，下次至少能拿到 panic 的位置和原因。
+fn install_panic_log() {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let dir = db::data_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(dir.join("crash.log"))
+        {
+            use std::io::Write;
+            let _ = writeln!(file, "[{}] {}", util::now(), info);
+        }
+        default_hook(info);
+    }));
+}
+
 pub fn refresh_tray_tooltip(app: &AppHandle) {
     let status = flow::flow_status(app);
     let text = if status.reason == "learning" {
@@ -89,6 +116,7 @@ pub fn refresh_tray_tooltip(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    install_panic_log();
     // 显式选 TLS provider，必须早于任何建连。
     // rustls 0.23 只要发现 aws-lc-rs 和 ring **同时**启用，就无法自动决定用谁，
     // 首次握手时 panic（「Could not automatically determine the process-level CryptoProvider」）。
@@ -134,7 +162,31 @@ pub fn run() {
         )
         .setup(|app| {
             let handle = app.handle().clone();
-            let state = AppState::new(&handle).map_err(boxed_error)?;
+            // 数据库起不来时别静默闪退：落一份日志 + 弹个能看懂的框
+            let state = match AppState::new(&handle) {
+                Ok(state) => state,
+                Err(err) => {
+                    let dir = db::data_dir();
+                    let _ = std::fs::create_dir_all(&dir);
+                    let _ = std::fs::write(
+                        dir.join("startup_error.log"),
+                        format!("[{}] 启动失败：{}\n", util::now(), err),
+                    );
+                    {
+                        use tauri_plugin_dialog::DialogExt;
+                        let _ = handle
+                            .dialog()
+                            .message(format!(
+                                "数据库初始化失败：{}\n\n数据目录：{}\n\n详情已写入该目录下的 startup_error.log。",
+                                err,
+                                dir.display()
+                            ))
+                            .title("赶词工启动失败")
+                            .blocking_show();
+                    }
+                    return Err(boxed_error(err));
+                }
+            };
             let dict = Dictionary::load(&state.resource_dirs);
             let dict_status = dict.status();
             let _ = state.dict.set(dict);
@@ -153,6 +205,25 @@ pub fn run() {
                     db::log_event(&conn, "stale_rounds_cleaned", Some(json!({ "count": stale })));
                 }
                 words::ensure_default_list(&conn).map_err(boxed_error)?;
+                // 内置词书：首次启动装一次，之后靠 meta 版本号跳过，不动用户自己的词表
+                match wordbooks::ensure_bundled(&conn, state.dict(), &state.resource_dirs) {
+                    Ok(report) if !report.installed.is_empty() => {
+                        db::log_event(
+                            &conn,
+                            "bundled_wordbooks_installed",
+                            Some(json!({
+                                "books": report.installed,
+                                "words": report.words,
+                                "skipped": report.skipped,
+                            })),
+                        );
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        // 词书装失败不该拖垮整个应用：写事件后照常启动
+                        db::log_event(&conn, "bundled_wordbooks_failed", Some(json!({ "error": e })));
+                    }
+                }
             }
 
             // 逃生快捷键是强制模式的前置条件：注册失败就不允许锁桌面
@@ -205,6 +276,11 @@ pub fn run() {
             }
             Ok(())
         })
+        // 语境学习的取流代理：m3u8 与本地视频都从 gancimedia:// 走，
+        // 顺带把远端播放列表的跨域问题在自己的协议里解决掉
+        .register_asynchronous_uri_scheme_protocol("gancimedia", |_ctx, request, responder| {
+            crate::context::serve_media(request, responder);
+        })
         .invoke_handler(tauri::generate_handler![
             ipc::settings_all,
             ipc::settings_set,
@@ -224,6 +300,7 @@ pub fn run() {
             ipc::units_rename,
             ipc::units_delete,
             ipc::words_list,
+            ipc::word_detail,
             ipc::words_create,
             ipc::words_update,
             ipc::words_delete,
@@ -262,6 +339,44 @@ pub fn run() {
             floatball::float_menu_toggle,
             floatball::float_menu_close,
             floatball::open_main,
+            context::context_materials_list,
+            context::context_pick_subtitle,
+            context::context_pick_video,
+            context::context_material_create,
+            context::context_material_update,
+            context::context_material_touch,
+            context::context_material_delay,
+            context::context_material_delete,
+            context::context_marks_list,
+            context::context_mark_toggle,
+            context::context_parse_subtitle,
+            context::context_proxy_base,
+            ai::ai_providers_list,
+            ai::ai_provider_save,
+            ai::ai_provider_delete,
+            ai::ai_models_list,
+            ai::ai_models_set,
+            ai::ai_fetch_models,
+            ai::ai_model_test,
+            context::context_translate,
+            context::context_gloss,
+            context::context_groups_list,
+            context::context_group_create,
+            context::context_group_update,
+            context::context_group_delete,
+            context::context_group_open,
+            context::context_group_set_last,
+            context::context_pick_cover,
+            context::context_save_thumbnail,
+            context::context_screenshot_save,
+            context::context_reveal_file,
+            context_io::context_export_pick,
+            context_io::context_export_zip,
+            context_io::context_import_pick,
+            context_io::context_import_inspect,
+            context_io::context_import_zip,
+            context_io::context_pick_folder,
+            context::context_media_url,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

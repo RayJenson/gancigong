@@ -28,6 +28,7 @@ import {
   FolderOpenOutline,
   HardwareChipOutline,
   HourglassOutline,
+  LanguageOutline,
   ImageOutline,
   InformationCircleOutline,
   LinkOutline,
@@ -50,9 +51,11 @@ import {
 } from '@vicons/ionicons5'
 import { ACCENTS } from '@renderer/lib/accents'
 import { resetTtsFallbackNotice, speakWord } from '@renderer/lib/tts'
+import ModelSettingsPanel from '@renderer/components/ModelSettingsPanel.vue'
 import { useAppStore } from '@renderer/stores/app'
 import { parseHHMM } from '@shared/time'
 import type {
+  AiModel,
   LearnOrder,
   LockLevel,
   PracticeMode,
@@ -71,11 +74,51 @@ const dialog = useDialog()
 
 const settings = computed(() => store.settings)
 
+const models = ref<AiModel[]>([])
+
+/** 翻译下拉：按服务商分组，模型作为 option */
+const modelOptionsGrouped = computed(() => {
+  const byProvider = new Map<string, { label: string; value: number }[]>()
+  for (const item of models.value) {
+    const list = byProvider.get(item.providerName) ?? []
+    list.push({ label: item.model, value: item.id })
+    byProvider.set(item.providerName, list)
+  }
+  return [...byProvider.entries()].map(([name, children], index) => ({
+    type: 'group' as const,
+    key: `group-${index}`,
+    label: name,
+    children,
+  }))
+})
+
+function setTranslateModel(value: number): void {
+  void store.save({ translationModelId: value })
+}
+
+async function loadModels(): Promise<void> {
+  try {
+    models.value = await window.ganci.aiModelsList()
+  } catch {
+    models.value = []
+  }
+  // 当前没选、或选中的已被删掉，就自动落到第一个模型上，
+  // 免得下拉看着是空的、用户以为配置没生效
+  const current = settings.value.translationModelId
+  const valid = current != null && models.value.some((item) => item.id === current)
+  if (!valid && models.value.length) {
+    await store.save({ translationModelId: models.value[0].id })
+  }
+}
+
+
+onMounted(loadModels)
+
 /**
  * 左侧选项卡只有四层：常规 / 外观 / 复习 / 关于。
  * 同一类里的具体设置靠页内卡片分组，不再往左栏横向铺开。
  */
-type TabKey = 'general' | 'appearance' | 'review' | 'about'
+type TabKey = 'general' | 'appearance' | 'review' | 'models' | 'about'
 
 interface TabDef {
   key: TabKey
@@ -89,10 +132,16 @@ const TABS: TabDef[] = [
   { key: 'general', label: '常规设置', icon: SettingsOutline, hint: '启动 · 提醒 · 数据' },
   { key: 'appearance', label: '外观设置', icon: ColorPaletteOutline, hint: '主题 · 主题色 · 背景' },
   { key: 'review', label: '复习设置', icon: TimeOutline, hint: '节奏 · 形态 · 延后' },
+  { key: 'models', label: '模型配置', icon: HardwareChipOutline, hint: '服务商 · 密钥 · 模型' },
   { key: 'about', label: '关于赶词工', icon: InformationCircleOutline, hint: '版本 · 更新 · 项目信息' },
 ]
 
 const active = ref<TabKey>('general')
+
+// 从「模型配置」切回来时重载一次，否则新加的服务商不会出现在翻译下拉里
+watch(active, (tab) => {
+  if (tab === 'general') void loadModels()
+})
 const navRef = ref<HTMLElement | null>(null)
 
 /** 方向键在选项卡之间挪，别逼用户去点鼠标 */
@@ -382,6 +431,16 @@ async function openDataDir(): Promise<void> {
     await window.ganci.openDataDir()
   } catch (err) {
     message.error(err instanceof Error ? err.message : '打开目录失败')
+  }
+}
+
+/** 语境内容导入的默认落点：空串表示用「文档/赶词工导入」 */
+async function pickImportDir(): Promise<void> {
+  try {
+    const dir = await window.ganci.contextPickFolder(settings.value.contextImportDir || '')
+    if (dir) await store.save({ contextImportDir: dir })
+  } catch (err) {
+    message.error(err instanceof Error ? err.message : '选择文件夹失败')
   }
 }
 
@@ -1174,6 +1233,54 @@ async function openReleasePage(url?: string | null): Promise<void> {
 
         <section
           v-show="active === 'general'"
+          id="panel-general-translate"
+          class="panel"
+          role="tabpanel"
+          aria-labelledby="tab-general"
+          aria-label="语境翻译"
+          tabindex="0"
+        >
+          <header class="panel-head">
+            <span class="panel-ico"><n-icon :component="LanguageOutline" :size="16" /></span>
+            <div>
+              <h2 class="panel-title">语境翻译</h2>
+              <p class="panel-desc">把字幕整句翻成中文，用你在「模型配置」里加的模型。</p>
+            </div>
+            <span class="panel-chip">按需使用</span>
+          </header>
+
+          <div class="sub-block">
+            <div class="sub-title">用哪个模型翻译</div>
+            <div class="translate-form">
+              <label class="translate-field">
+                <span>模型（按服务商分组）</span>
+                <n-select
+                  size="small"
+                  filterable
+                  :value="settings.translationModelId"
+                  :options="modelOptionsGrouped"
+                  placeholder="选一个已勾选的模型"
+                  @update:value="setTranslateModel"
+                />
+              </label>
+              <n-button size="small" secondary @click="active = 'models'">管理模型</n-button>
+            </div>
+
+            <div v-if="!models.length" class="hint">
+              <n-icon :component="WarningOutline" :size="14" class="hint-ico" />
+              <span>还没有可用模型：切到左侧「模型配置」加服务商、填 Key、勾选模型。</span>
+            </div>
+            <div class="hint">
+              <n-icon :component="InformationCircleOutline" :size="14" class="hint-ico" />
+              <span>列表只显示你在「模型配置」里勾选过的模型；换模型后译文会重新生成。</span>
+            </div>
+          </div>
+
+          <p class="panel-foot">在视频播放界面点「整句译文」按钮即可翻译当前这一集，同一句只翻一次、不重复计费。</p>
+        </section>
+
+        <section
+          v-show="active === 'general'"
           id="panel-general-data"
           class="panel"
           role="tabpanel"
@@ -1207,7 +1314,28 @@ async function openReleasePage(url?: string | null): Promise<void> {
               <template #icon>
                 <n-icon :component="BookOutline" :size="14" />
               </template>
-          离线词典
+              离线词典
+            </n-button>
+          </div>
+
+          <div class="path-label">语境内容默认导入位置</div>
+          <div class="path-box" :title="settings.contextImportDir || '文档 / 赶词工导入'">
+            {{ settings.contextImportDir || '默认：文档 / 赶词工导入' }}
+          </div>
+          <div class="data-actions">
+            <n-button size="small" @click="pickImportDir">
+              <template #icon>
+                <n-icon :component="FolderOpenOutline" :size="14" />
+              </template>
+              选择文件夹
+            </n-button>
+            <n-button
+              v-if="settings.contextImportDir"
+              size="small"
+              quaternary
+              @click="store.save({ contextImportDir: '' })"
+            >
+              恢复默认
             </n-button>
           </div>
         </section>
@@ -1321,6 +1449,28 @@ async function openReleasePage(url?: string | null): Promise<void> {
             <n-icon :component="WarningOutline" :size="12" />
             会自动跟随系统代理（Clash / v2ray 打开「系统代理」就够了，不用手动填）。如果仍然连不上，多半是代理只接管了浏览器——把代理切成 TUN 模式再试。
           </p>
+        </section>
+
+        <!-- ── 模型配置 ───────────────────────────────────── -->
+        <section
+          v-show="active === 'models'"
+          id="panel-models"
+          class="panel"
+          role="tabpanel"
+          aria-labelledby="tab-models"
+          aria-label="模型配置"
+          tabindex="0"
+        >
+          <header class="panel-head">
+            <span class="panel-ico"><n-icon :component="HardwareChipOutline" :size="16" /></span>
+            <div>
+              <h2 class="panel-title">模型配置</h2>
+              <p class="panel-desc">填一家的 API Key，拉取它提供的模型，勾选要用的。</p>
+            </div>
+            <span class="panel-chip">{{ models.length }} 个已选模型</span>
+          </header>
+
+          <ModelSettingsPanel @changed="loadModels" />
         </section>
 
         <!-- ── 关于：项目信息 ───────────────────────────────── -->
@@ -1646,6 +1796,104 @@ async function openReleasePage(url?: string | null): Promise<void> {
   color: var(--color-muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.model-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.model-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 7px 10px;
+}
+
+.model-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.model-label {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-meta {
+  overflow: hidden;
+  font-size: 10.5px;
+  color: var(--muted-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.preset-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.preset-chip {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 10px;
+  background: var(--surface);
+  font: inherit;
+  font-size: 11px;
+  color: var(--muted-ink);
+  cursor: pointer;
+}
+
+.preset-chip:hover {
+  border-color: var(--primary-line);
+  color: var(--primary);
+}
+
+.modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.translate-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.translate-field {
+  display: flex;
+  min-width: 180px;
+  flex: 1 1 180px;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--muted-ink);
 }
 
 .panel-foot {

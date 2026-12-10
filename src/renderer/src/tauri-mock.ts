@@ -4,7 +4,12 @@
  */
 import { DEFAULT_SETTINGS } from '@shared/types'
 import type {
+  AiModel,
+  AiProvider,
   CardData,
+  ContextGroup,
+  ContextMaterial,
+  ContextWord,
   DashboardState,
   DayStat,
   DictHit,
@@ -12,12 +17,16 @@ import type {
   ImportResult,
   ListInfo,
   LookupHit,
+  ParsedSubtitle,
   RoundPlan,
   Settings,
   SettingsBundle,
   StatsOverview,
+  SubtitleLine,
+  TokenSpan,
   TtsVoice,
   UnitInfo,
+  WordDetail,
   WordRow,
 } from '@shared/types'
 
@@ -58,7 +67,13 @@ const words: WordRow[] = [
   { id: 5, listId: 2, unitId: null, unitName: '', term: 'scrutiny', phonetic: '/ˈskruːtəni/', meaning: 'n. 仔细审查', example: 'The policy came under public scrutiny.', tags: 'kaoyan', needMeaning: 0, createdAt: now - day * 12, intervalDays: 4, dueAt: now + 3_600_000, reps: 3, lapses: 1, lastRating: 1 },
 ]
 
-let settings: Settings = { ...DEFAULT_SETTINGS, activeListId: 1 }
+let settings: Settings = {
+  ...DEFAULT_SETTINGS,
+  activeListId: 1,
+  // 预览里直接打开翻译开关，方便看整句译文的效果
+  contextTranslateEnabled: true,
+  translationModelId: 1,
+}
 
 const bundle: SettingsBundle = {
   settings,
@@ -151,6 +166,293 @@ const plan: RoundPlan = {
   ttsEnabled: true,
   delayQuotaLeft: 2,
   cards,
+}
+
+/* ------------------------------------------------------------------ *
+ * 语境学习（浏览器预览用的假数据）
+ * ------------------------------------------------------------------ */
+
+const demoProviders: AiProvider[] = [
+  {
+    id: 1,
+    name: '智谱 GLM',
+    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    apiKey: 'preview-only',
+    createdAt: Date.now() - 86_400_000,
+  },
+]
+
+const demoModelRows: AiModel[] = [
+  {
+    id: 1,
+    providerId: 1,
+    providerName: '智谱 GLM',
+    model: 'glm-4-flash',
+    enabled: true,
+    createdAt: Date.now() - 86_400_000,
+  },
+  {
+    id: 2,
+    providerId: 1,
+    providerName: '智谱 GLM',
+    model: 'glm-4.7-flash',
+    enabled: true,
+    createdAt: Date.now() - 86_400_000,
+  },
+]
+
+const demoGroups: ContextGroup[] = [
+  {
+    id: 1,
+    title: 'TED · 逆境与选择',
+    description:
+      '挑了几段讲「人在压力下怎么选」的演讲。字幕里的词基本都来自四级核心词，适合通勤时看一集。',
+    cover: null,
+    createdAt: now - day * 5,
+    lastOpenedAt: now - 3_600_000,
+    lastMaterialId: 2,
+    episodeCount: 3,
+    fallbackCover: null,
+    lastEpisodeNo: 2,
+  },
+  {
+    id: 2,
+    title: '技术演讲 · 算法与生活',
+    description: '工程师视角的短演讲，术语多一些，配合词库里的考研词看。',
+    cover: null,
+    createdAt: now - day * 2,
+    lastOpenedAt: null,
+    lastMaterialId: null,
+    episodeCount: 1,
+    fallbackCover: null,
+    lastEpisodeNo: 0,
+  },
+]
+
+const demoMaterials: ContextMaterial[] = [
+  {
+    id: 1,
+    groupId: 1,
+    title: '01 · 四个月前，我的房子被抄了',
+    sourceType: 'none',
+    source: '',
+    subtitlePath: 'context/demo.srt',
+    createdAt: now - day * 5,
+    lastOpenedAt: now - day * 2,
+    subtitleDelayMs: 0,
+    cover: null,
+  },
+  {
+    id: 2,
+    groupId: 1,
+    title: '02 · 在斯坦福的那段对话',
+    sourceType: 'none',
+    source: '',
+    subtitlePath: 'context/demo.srt',
+    createdAt: now - day * 4,
+    lastOpenedAt: now - 3_600_000,
+    subtitleDelayMs: 0,
+    cover: null,
+  },
+  {
+    id: 3,
+    groupId: 1,
+    title: '03 · 比特币与 AI',
+    sourceType: 'none',
+    source: '',
+    subtitlePath: 'context/demo.srt',
+    createdAt: now - day * 3,
+    lastOpenedAt: null,
+    subtitleDelayMs: 0,
+    cover: null,
+  },
+  {
+    id: 4,
+    groupId: 2,
+    title: '01 · 调度算法为什么反直觉',
+    sourceType: 'none',
+    source: '',
+    subtitlePath: 'context/demo.srt',
+    createdAt: now - day * 2,
+    lastOpenedAt: null,
+    subtitleDelayMs: 0,
+    cover: null,
+  },
+]
+
+const demoLines: Omit<SubtitleLine, 'tokens'>[] = [
+  {
+    index: 0,
+    startMs: 0,
+    endMs: 4_200,
+    text: 'We often abandon the plan halfway, and then wonder why nothing changes.',
+  },
+  {
+    index: 1,
+    startMs: 4_200,
+    endMs: 8_800,
+    text: 'The delay was inevitable, but the way we handled it was deliberate.',
+  },
+  {
+    index: 2,
+    startMs: 8_800,
+    endMs: 13_000,
+    text: 'She made a compelling argument that survived years of public scrutiny.',
+  },
+  {
+    index: 3,
+    startMs: 13_000,
+    endMs: 17_400,
+    text: 'Resilience is not a talent; it is a habit built by deliberate practice.',
+  },
+]
+
+const demoMarks = new Map<number, Set<string>>()
+
+/** 预览环境里的几个常见词形，够演示「词形还原」这件事 */
+const demoInflections: Record<string, string> = {
+  abandoned: 'abandon',
+  abandoning: 'abandon',
+  deliberated: 'deliberate',
+  inevitably: 'inevitable',
+  scrutinized: 'scrutiny',
+}
+
+/** 预览用的迷你词典：够演示「逐词中文简注」这件事 */
+const demoGloss: Record<string, string> = {
+  we: '我们', often: '经常', abandon: '放弃', the: '这', plan: '计划',
+  halfway: '半途', and: '和', then: '然后', wonder: '想知道', why: '为什么',
+  nothing: '没有东西', changes: '改变', delay: '延迟', was: '是',
+  inevitable: '不可避免的', but: '但是', way: '方式', handled: '处理',
+  it: '它', deliberate: '深思熟虑的', she: '她', made: '做出',
+  a: '一个', compelling: '强制的', argument: '论点', that: '那个',
+  survived: '幸存', years: '年', of: '的', public: '公共的', scrutiny: '细看',
+  resilience: '韧性', is: '是', not: '不', talent: '天赋',
+  habit: '习惯', built: '建立', by: '通过', practice: '练习',
+  so: '所以', i: '我', became: '变得', very: '非常', interested: '感兴趣的',
+}
+
+function demoStatus(w: WordRow): ContextWord['status'] {
+  const reps = w.reps ?? 0
+  const minutes = w.intervalMinutes ?? (w.intervalDays ?? 0) * 1_440
+  if (!reps && minutes === 0) return 'new'
+  if (w.dueAt != null && w.dueAt <= Date.now()) return 'due'
+  if (minutes >= 10_080) return 'mastered'
+  return 'learning'
+}
+
+function demoParse(): ParsedSubtitle {
+  const vocab = new Map<string, WordRow>()
+  for (const w of words) vocab.set(w.term.toLowerCase(), w)
+
+  const matched = new Map<number, ContextWord>()
+  let occurrences = 0
+  let totalWords = 0
+
+  const lines: SubtitleLine[] = demoLines.map((line, lineIndex) => {
+    const tokens: TokenSpan[] = []
+    const re = /[A-Za-z]+(?:['’][A-Za-z]+)*/g
+    let m: RegExpExecArray | null
+    while ((m = re.exec(line.text)) !== null) {
+      totalWords += 1
+      const surface = m[0]
+      const lower = surface.toLowerCase()
+      let hit = vocab.get(lower)
+      if (!hit && demoInflections[lower]) hit = vocab.get(demoInflections[lower])
+      if (!hit) {
+        const idx = lower.search(/['’]/)
+        if (idx > 0) {
+          const head = lower.slice(0, idx)
+          hit = vocab.get(head) ?? vocab.get(demoInflections[head] ?? '')
+        }
+      }
+      if (hit) {
+        occurrences += 1
+        const status = demoStatus(hit)
+        matched.set(hit.id, {
+          wordId: hit.id,
+          term: hit.term,
+          phonetic: hit.phonetic,
+          meaning: hit.meaning,
+          status,
+        })
+        tokens.push({
+          start: m.index,
+          end: m.index + surface.length,
+          surface,
+          gloss: hit.meaning.replace(/^[a-z]+\.\s*/i, '').split(/[,，;；]/)[0].trim(),
+          term: hit.term,
+          status,
+          wordId: hit.id,
+          startMs: null,
+          endMs: null,
+        })
+      } else {
+        tokens.push({
+          start: m.index,
+          end: m.index + surface.length,
+          surface,
+          gloss: demoGloss[lower] ?? '',
+          term: null,
+          status: null,
+          wordId: null,
+          startMs: null,
+          endMs: null,
+        })
+      }
+    }
+    // 演示数据没有真实逐词轴，按词序把整句时间均分，好让预览也能看到逐词高亮
+    const span = line.endMs - line.startMs
+    tokens.forEach((t, i) => {
+      t.startMs = line.startMs + Math.round((span * i) / tokens.length)
+      t.endMs = line.startMs + Math.round((span * (i + 1)) / tokens.length)
+    })
+    return { ...line, index: lineIndex, tokens }
+  })
+
+  return {
+    lines,
+    matchedCount: matched.size,
+    occurrences,
+    totalWords,
+    durationMs: demoLines[demoLines.length - 1]?.endMs ?? 0,
+    words: [...matched.values()].sort((a, b) => a.term.localeCompare(b.term)),
+  }
+}
+
+/** 预览用的整句译文，按原文精确匹配；真实环境走大模型 */
+const demoTranslations: Record<string, string> = {
+  'We often abandon the plan halfway, and then wonder why nothing changes.':
+    '我们常常半途就放弃了计划，然后又纳闷为什么什么都没变。',
+  'The delay was inevitable, but the way we handled it was deliberate.':
+    '延迟已经不可避免，但我们处理它的方式是经过深思熟虑的。',
+  'She made a compelling argument that survived years of public scrutiny.':
+    '她提出了一个令人信服的论点，经受了多年公众审视。',
+  'Resilience is not a talent; it is a habit built by deliberate practice.':
+    '韧性不是一种天赋，而是靠刻意练习养成的习惯。',
+}
+
+/**
+ * 预览用的逐词简注：真实环境会带着整句去问模型，这里只是按词表造几条，
+ * 让界面能看到「同一个词在不同句子里注不同义」的效果。
+ */
+const demoGlosses: Record<string, string> = {
+  abandon: '放弃',
+  plan: '计划',
+  halfway: '半途',
+  wonder: '纳闷',
+  change: '改变',
+  delay: '延迟',
+  inevitable: '难免的',
+  deliberate: '刻意的',
+  compelling: '有说服力的',
+  argument: '论点',
+  survive: '经受住',
+  scrutiny: '审视',
+  resilience: '韧性',
+  talent: '天赋',
+  habit: '习惯',
+  practice: '练习',
 }
 
 function dictAll(): DictHit[] {
@@ -422,6 +724,7 @@ const api: GanciApi = {
     }
     return count
   },
+  wordDetail: async (): Promise<WordDetail | null> => null,
   wordsPickCsv: async () => null,
   wordsImport: async (path) => importResult(path.split(/[\\/]/).pop() ?? 'demo.csv'),
   wordsExport: async () => ({ count: words.length, path: bundle.dataDir + '\\words.csv' }),
@@ -498,6 +801,210 @@ const api: GanciApi = {
   floatMenuClose: async () => {},
   openMain: async (path?: string) => {
     if (path && path.startsWith('/')) location.hash = `#${path}`
+  },
+
+  aiProvidersList: async () => demoProviders,
+  aiProviderSave: async (provider: AiProvider) => {
+    if (provider.id > 0) {
+      const index = demoProviders.findIndex((p) => p.id === provider.id)
+      if (index >= 0) demoProviders[index] = { ...provider }
+      return demoProviders[index] ?? provider
+    }
+    const created = { ...provider, id: Math.max(0, ...demoProviders.map((p) => p.id)) + 1 }
+    demoProviders.push(created)
+    return created
+  },
+  aiProviderDelete: async (id: number) => {
+    const index = demoProviders.findIndex((p) => p.id === id)
+    if (index >= 0) demoProviders.splice(index, 1)
+    for (let i = demoModelRows.length - 1; i >= 0; i -= 1) {
+      if (demoModelRows[i].providerId === id) demoModelRows.splice(i, 1)
+    }
+    return true
+  },
+  aiModelsList: async () => demoModelRows,
+  aiModelsSet: async (providerId: number, models: string[]) => {
+    const provider = demoProviders.find((p) => p.id === providerId)
+    const name = provider?.name ?? '未知服务商'
+    for (let i = demoModelRows.length - 1; i >= 0; i -= 1) {
+      if (demoModelRows[i].providerId === providerId && !models.includes(demoModelRows[i].model)) {
+        demoModelRows.splice(i, 1)
+      }
+    }
+    for (const model of models) {
+      if (demoModelRows.some((m) => m.providerId === providerId && m.model === model)) continue
+      demoModelRows.push({
+        id: Math.max(0, ...demoModelRows.map((m) => m.id)) + 1,
+        providerId,
+        providerName: name,
+        model,
+        enabled: true,
+        createdAt: Date.now(),
+      })
+    }
+    return demoModelRows
+  },
+  aiFetchModels: async () => ['glm-4-flash', 'glm-4.7-flash', 'glm-4-air', 'glm-4-plus'],
+  aiModelTest: async () => '正常（预览模式，没有真的联网）',
+
+  contextGroupsList: async () =>
+    demoGroups.map((g) => ({
+      ...g,
+      episodeCount: demoMaterials.filter((m) => m.groupId === g.id).length,
+      fallbackCover:
+        demoMaterials.find((m) => m.groupId === g.id && m.cover)?.cover ?? null,
+      lastEpisodeNo: g.lastMaterialId
+        ? demoMaterials.filter((m) => m.groupId === g.id && m.id <= (g.lastMaterialId ?? 0)).length
+        : 0,
+    })),
+  contextGroupCreate: async (title, description, cover) => {
+    const id = Math.max(0, ...demoGroups.map((g) => g.id)) + 1
+    const group: ContextGroup = {
+      id,
+      title,
+      description,
+      cover: cover || null,
+      createdAt: Date.now(),
+      lastOpenedAt: null,
+      lastMaterialId: null,
+      episodeCount: 0,
+      fallbackCover: null,
+      lastEpisodeNo: 0,
+    }
+    demoGroups.unshift(group)
+    return group
+  },
+  contextGroupUpdate: async (id, title, description, cover) => {
+    const group = demoGroups.find((g) => g.id === id)
+    if (!group) throw new Error('组不存在')
+    if (title !== null) group.title = title
+    if (description !== null) group.description = description
+    if (cover !== null) group.cover = cover === '' ? null : cover
+    return group
+  },
+  contextGroupDelete: async (id) => {
+    const index = demoGroups.findIndex((g) => g.id === id)
+    if (index < 0) return 0
+    const count = demoMaterials.filter((m) => m.groupId === id).length
+    demoGroups.splice(index, 1)
+    for (let i = demoMaterials.length - 1; i >= 0; i -= 1) {
+      if (demoMaterials[i].groupId === id) demoMaterials.splice(i, 1)
+    }
+    return count
+  },
+  contextGroupOpen: async (id) => {
+    const group = demoGroups.find((g) => g.id === id)
+    if (group) group.lastOpenedAt = Date.now()
+    return true
+  },
+  contextGroupSetLast: async (id, materialId) => {
+    const group = demoGroups.find((g) => g.id === id)
+    if (group) {
+      group.lastMaterialId = materialId
+      group.lastOpenedAt = Date.now()
+    }
+    return true
+  },
+  contextPickCover: async () => null,
+  contextSaveThumbnail: async () => '',
+  contextScreenshotSave: async () => 'C:\\Users\\Mock\\Pictures\\赶词工\\ganci-mock.png',
+  contextRevealFile: async () => {},
+  contextExportPick: async () => null,
+  contextExportZip: async () => ({ path: 'C:\\预览\\ganci.zip', groups: 1, episodes: 1, bytes: 1024 }),
+  contextImportPick: async () => null,
+  contextImportInspect: async (zipPath) => ({
+    zipPath,
+    groups: 1,
+    episodes: 1,
+    totalBytes: 1024,
+    defaultDir: 'C:\\预览\\导入',
+    freeBytes: 20 * 1024 * 1024 * 1024,
+  }),
+  contextImportZip: async () => ({ groups: 1, episodes: 1, dir: 'C:\\预览\\导入', bytes: 1024 }),
+  contextPickFolder: async () => null,
+  contextMediaUrl: async () => '',
+  contextMaterialsList: async (groupId) =>
+    groupId == null
+      ? [...demoMaterials]
+      : demoMaterials.filter((m) => m.groupId === groupId),
+  // 预览里没有文件选择框，直接给一份示例字幕，至少能看高亮效果
+  contextPickSubtitle: async () => ({ path: 'context/demo.srt', name: '示例字幕.srt' }),
+  contextPickVideo: async () => null,
+  contextMaterialCreate: async (groupId, title, sourceType, source, subtitlePath, cover) => {
+    const id = Math.max(0, ...demoMaterials.map((m) => m.id)) + 1
+    const material: ContextMaterial = {
+      id,
+      groupId,
+      title,
+      sourceType,
+      source,
+      subtitlePath,
+      createdAt: Date.now(),
+      lastOpenedAt: null,
+      subtitleDelayMs: 0,
+      cover: cover || null,
+    }
+    demoMaterials.push(material)
+    return material
+  },
+  contextMaterialUpdate: async (id, title, cover) => {
+    const material = demoMaterials.find((m) => m.id === id)
+    if (!material) throw new Error('这一集不存在')
+    if (title !== null) material.title = title
+    if (cover !== null) material.cover = cover === '' ? null : cover
+    return material
+  },
+  contextMaterialTouch: async (id) => {
+    const material = demoMaterials.find((m) => m.id === id)
+    if (material) material.lastOpenedAt = Date.now()
+    return true
+  },
+  contextMaterialDelay: async (id, delayMs) => {
+    const material = demoMaterials.find((m) => m.id === id)
+    const clamped = Math.max(-60_000, Math.min(60_000, delayMs))
+    if (material) material.subtitleDelayMs = clamped
+    return clamped
+  },
+  contextMaterialDelete: async (id) => {
+    const index = demoMaterials.findIndex((m) => m.id === id)
+    if (index >= 0) demoMaterials.splice(index, 1)
+    return true
+  },
+  contextMarksList: async (materialId) => [...(demoMarks.get(materialId) ?? [])],
+  contextMarkToggle: async (materialId, term) => {
+    const set = demoMarks.get(materialId) ?? new Set<string>()
+    demoMarks.set(materialId, set)
+    const key = term.toLowerCase()
+    if (set.has(key)) {
+      set.delete(key)
+      return false
+    }
+    set.add(key)
+    return true
+  },
+  contextParseSubtitle: async () => demoParse(),
+  contextProxyBase: async () => 'http://gancimedia.localhost/',
+  contextTranslate: async (texts: string[]) => {
+    const translations = texts.map((t) => demoTranslations[t.trim()] ?? '')
+    return {
+      translations,
+      cached: 0,
+      fetched: translations.length,
+      newly: translations.length,
+      failed: 0,
+      warning: '',
+    }
+  },
+  contextGloss: async (sentences: string[], words: string[][]) => {
+    const glosses = sentences.map((_, index) => {
+      const map: Record<string, string> = {}
+      for (const word of words[index] ?? []) {
+        const hit = demoGlosses[word.trim().toLowerCase()]
+        if (hit) map[word] = hit
+      }
+      return map
+    })
+    return { glosses, cached: 0, fetched: sentences.length, failed: 0, warning: '' }
   },
 
   onDataChanged: () => () => {},

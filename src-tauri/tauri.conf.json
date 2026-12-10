@@ -38,6 +38,13 @@
     "resources": [
       "../resources/dictionary/words.json",
       "../resources/dictionary/meta.json",
+      "../resources/wordbooks/manifest.json",
+      "../resources/wordbooks/junior.json.gz",
+      "../resources/wordbooks/senior.json.gz",
+      "../resources/wordbooks/cet4.json.gz",
+      "../resources/wordbooks/cet6.json.gz",
+      "../resources/wordbooks/ky.json.gz",
+      "../resources/wordbooks/toefl.json.gz",
       "../resources/kiosk-lock.ps1",
       "../resources/tray.png"
     ]
