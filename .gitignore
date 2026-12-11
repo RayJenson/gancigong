@@ -43,3 +43,6 @@ scripts/reset-due.mjs
 
 # 设计参考素材（图标原图等），成品已放进 src-tauri/icons 与 resources
 vibe_images/
+
+# 官网落地页（单独部署，不进主仓库）
+site/
